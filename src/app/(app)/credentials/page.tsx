@@ -3,8 +3,14 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { ExpiryBadge, VerifiedBadge, EmptyState } from "@/components/ui";
 import { CREDENTIAL_LABELS } from "@/lib/constants";
-import { expiryStatus, expiryCopy } from "@/lib/credentials";
+import {
+  expiryStatus,
+  expiryCopy,
+  daysUntil,
+  needsAttention,
+} from "@/lib/credentials";
 import { fmtDate } from "@/lib/format";
+import { draftCredentialReminder, draftAllCredentialReminders } from "./actions";
 
 export const metadata: Metadata = { title: "Credentials" };
 export const dynamic = "force-dynamic";
@@ -12,7 +18,13 @@ export const dynamic = "force-dynamic";
 export default async function CredentialsPage({
   searchParams,
 }: {
-  searchParams: { view?: string };
+  searchParams: {
+    view?: string;
+    drafted?: string;
+    error?: string;
+    bulk?: string;
+    clinicians?: string;
+  };
 }) {
   const riskOnly = searchParams.view === "risk";
   const supabase = createClient();
@@ -38,6 +50,12 @@ export default async function CredentialsPage({
       })
     : creds;
 
+  // At-risk credentials with a linked clinician — the set the bulk-reminder
+  // action would draft for (it re-derives this same set server-side).
+  const atRiskCount = creds.filter(
+    (c: any) => needsAttention(c.expires_on) && c.provider?.id,
+  ).length;
+
   const kpis = [
     { label: "Expired", value: counts.expired, tone: "var(--danger)" },
     { label: "Due ≤ 30 days", value: counts.d30, tone: "var(--danger)" },
@@ -56,6 +74,32 @@ export default async function CredentialsPage({
           </p>
         </div>
       </div>
+
+      {searchParams.error && (
+        <div className="alert alert-danger">{searchParams.error}</div>
+      )}
+      {searchParams.drafted && (
+        <div className="alert alert-ok">
+          Drafted a renewal email + SMS for {searchParams.drafted} — review,
+          edit and send them from{" "}
+          <Link href="/outreach">Outreach</Link>. Nothing was sent.
+        </div>
+      )}
+      {searchParams.bulk && (
+        <div className="alert alert-ok">
+          Drafted renewal reminders (email + SMS) for {searchParams.bulk} at-risk{" "}
+          {Number(searchParams.bulk) === 1 ? "credential" : "credentials"}
+          {searchParams.clinicians
+            ? ` across ${searchParams.clinicians} ${
+                Number(searchParams.clinicians) === 1
+                  ? "clinician"
+                  : "clinicians"
+              }`
+            : ""}{" "}
+          — review, edit and send them from{" "}
+          <Link href="/outreach">Outreach</Link>. Nothing was sent.
+        </div>
+      )}
 
       <div className="kpi-grid">
         {kpis.map((k) => (
@@ -85,6 +129,29 @@ export default async function CredentialsPage({
         <span className="muted" style={{ fontSize: 12 }}>
           {rows.length} shown
         </span>
+        {rows.length > 0 && (
+          <a
+            href={`/api/credentials/export${riskOnly ? "?view=risk" : ""}`}
+            className="btn btn-sm"
+            style={{ marginLeft: 12 }}
+            title={`Download ${
+              riskOnly ? "the at-risk" : "every"
+            } credential as a CSV (audit-ready compliance export)`}
+          >
+            Export CSV
+          </a>
+        )}
+        {atRiskCount > 0 && (
+          <form action={draftAllCredentialReminders} style={{ marginLeft: 12 }}>
+            <button
+              className="btn btn-sm"
+              type="submit"
+              title="Generate an email + SMS renewal reminder for every at-risk credential (logged to Outreach — nothing is sent)"
+            >
+              Draft reminders for all at-risk ({atRiskCount})
+            </button>
+          </form>
+        )}
       </div>
 
       <div className="card">
@@ -109,6 +176,7 @@ export default async function CredentialsPage({
                   <th>Expires</th>
                   <th>Status</th>
                   <th>Verified</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -140,6 +208,54 @@ export default async function CredentialsPage({
                     </td>
                     <td><ExpiryBadge expiresOn={c.expires_on} /></td>
                     <td><VerifiedBadge verified={c.verified} /></td>
+                    <td>
+                      {needsAttention(c.expires_on) && c.provider?.id && (
+                        <form action={draftCredentialReminder}>
+                          <input
+                            type="hidden"
+                            name="provider_id"
+                            value={c.provider.id}
+                          />
+                          <input
+                            type="hidden"
+                            name="credential_label"
+                            value={
+                              CREDENTIAL_LABELS[
+                                c.type as keyof typeof CREDENTIAL_LABELS
+                              ] ?? "credential"
+                            }
+                          />
+                          <input
+                            type="hidden"
+                            name="credential_state"
+                            value={c.state ?? ""}
+                          />
+                          <input
+                            type="hidden"
+                            name="days_to_expiry"
+                            value={
+                              daysUntil(c.expires_on) != null
+                                ? String(daysUntil(c.expires_on))
+                                : ""
+                            }
+                          />
+                          <input
+                            type="hidden"
+                            name="expired"
+                            value={
+                              expiryStatus(c.expires_on) === "expired" ? "1" : ""
+                            }
+                          />
+                          <button
+                            className="btn btn-sm"
+                            type="submit"
+                            title="Generate an email + SMS renewal reminder for this clinician (logged to Outreach — nothing is sent)"
+                          >
+                            Draft reminder
+                          </button>
+                        </form>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

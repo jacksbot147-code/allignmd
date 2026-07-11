@@ -1,12 +1,37 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { requireProvider, getMyProvider } from "@/lib/auth";
 import { EmptyState, ExpiryBadge, VerifiedBadge } from "@/components/ui";
-import { IconShield } from "@/components/icons";
+import { IconShield, IconDoc } from "@/components/icons";
 import { CREDENTIAL_LABELS } from "@/lib/constants";
-import { expiryStatus, expiryCopy } from "@/lib/credentials";
+import {
+  expiryStatus,
+  expiryCopy,
+  renewalUrgency,
+  renewalPrompt,
+  RENEWAL_URGENCY_META,
+  type RenewalUrgency,
+} from "@/lib/credentials";
 import { fmtDate } from "@/lib/format";
 import type { Provider, ProviderCredential, CredentialType } from "@/lib/types";
+
+// Maps a tone key (from RENEWAL_URGENCY_META) onto the project's shared badge
+// classes — same convention as the clinician /readiness page.
+const badgeTone: Record<string, string> = {
+  ok: "badge-ok",
+  teal: "badge-teal",
+  warn: "badge-warn",
+  danger: "badge-danger",
+  muted: "badge-muted",
+};
+
+// Credential display name with a state prefix when present — "CA State License"
+// vs. "BLS". Mirrors the recruiter-side credentialName helper in outreach.ts.
+function credLabel(c: ProviderCredential): string {
+  const base = CREDENTIAL_LABELS[c.type as CredentialType] ?? c.type;
+  return c.state ? `${c.state} ${base}` : base;
+}
 
 export const metadata: Metadata = { title: "Credentials" };
 export const dynamic = "force-dynamic";
@@ -49,6 +74,18 @@ export default async function ClinicianCredentialsPage() {
     return s === "expired" || s.startsWith("expiring");
   }).length;
 
+  // At-risk credentials (expired or expiring within 90 days), most-urgent
+  // first, each carrying its escalating renewal urgency. The non-null
+  // renewalUrgency set is exactly the `attention` set above, so the nudge and
+  // the "Need attention" KPI can never disagree.
+  const atRisk = creds
+    .map((c) => ({ c, urgency: renewalUrgency(c.expires_on) }))
+    .filter(
+      (x): x is { c: ProviderCredential; urgency: RenewalUrgency } =>
+        x.urgency !== null,
+    )
+    .sort((a, b) => (a.c.expires_on ?? "").localeCompare(b.c.expires_on ?? ""));
+
   return (
     <>
       <div className="page-head">
@@ -81,7 +118,65 @@ export default async function ClinicianCredentialsPage() {
         </div>
       )}
 
-      <div className="card">
+      {atRisk.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="card-head">
+            <h3>Renew to stay placement-ready</h3>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {atRisk.length} credential{atRisk.length === 1 ? "" : "s"} need
+              {atRisk.length === 1 ? "s" : ""} attention
+            </span>
+          </div>
+          <div className="card-pad">
+            <div className="stack" style={{ gap: 10 }}>
+              {atRisk.map(({ c, urgency }, i) => {
+                const meta = RENEWAL_URGENCY_META[urgency];
+                return (
+                  <div
+                    key={`${c.type}-${c.state ?? ""}-${i}`}
+                    className="row"
+                    style={{ gap: 10, alignItems: "flex-start" }}
+                  >
+                    <span
+                      className={`badge ${badgeTone[meta.tone] ?? "badge-muted"}`}
+                      style={{ flexShrink: 0, marginTop: 1 }}
+                    >
+                      {meta.label}
+                    </span>
+                    <span style={{ minWidth: 0 }}>
+                      <b style={{ fontSize: 13 }}>
+                        {renewalPrompt(credLabel(c), c.expires_on)}
+                      </b>
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        Send your renewed copy to your credentialing coordinator
+                        and they&apos;ll update it here.
+                      </div>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <p
+              className="muted"
+              style={{
+                fontSize: 12,
+                marginTop: 14,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <IconDoc width={13} height={13} /> Have a renewed license or
+              certification?{" "}
+              <Link href="/clinician/documents" style={{ fontWeight: 600 }}>
+                Upload it from Documents →
+              </Link>
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="card" style={{ marginTop: atRisk.length > 0 ? 16 : 0 }}>
         <div className="card-head">
           <h3>Your credentials</h3>
           <span className="muted" style={{ fontSize: 12 }}>

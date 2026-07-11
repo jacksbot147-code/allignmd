@@ -15,12 +15,21 @@ import { fmtMoney, fmtDate } from "@/lib/format";
 import { scoreMatch, TIER_META } from "@/lib/match";
 import { computeReadiness, READINESS_META } from "@/lib/readiness";
 import type { ReadinessResult } from "@/lib/readiness";
+import { classifyOpportunity, isOpportunityMatch } from "@/lib/opportunities";
+import {
+  IN_PIPELINE_STAGES,
+  mostAdvancedActive,
+  projectTimeToFill,
+  projectedStartDate,
+  PROJECTION_CONFIDENCE_META,
+} from "@/lib/job-health";
 import type { CredentialingItem } from "@/lib/credentialing";
 import type {
   Job,
   Facility,
   JobRequirement,
   CredentialType,
+  PipelineStage,
 } from "@/lib/types";
 import {
   changeJobStatus,
@@ -187,6 +196,55 @@ export default async function JobDetailPage({
     .sort((a, b) => b.result.score - a.result.score);
   const candidates = ranked.filter((r) => !submittedIds.has(r.provider.id));
 
+  // ── Time-to-fill projection ───────────────────────────────────────────
+  // The same engine /jobs/health and the /dashboard widget use, computed
+  // from this job's data already in hand — no extra query, no migration.
+  // Opportunity lead counts come from the matched, not-yet-submitted
+  // clinicians (scored exactly like /opportunities via isOpportunityMatch +
+  // classifyOpportunity), and the high-confidence path rolls forward from the
+  // most-advanced active submission's time-in-stage (the `updated_at` proxy
+  // pipeline-aging.ts documents). Surfacing it here lets the recruiter answer
+  // "when will this fill?" without leaving the requisition.
+  let projSubmitReady = 0;
+  let projInProgress = 0;
+  let projBlocked = 0;
+  for (const { provider, result } of candidates) {
+    if (!isOpportunityMatch(result.tier)) continue;
+    const readiness = readinessByProvider.get(provider.id);
+    if (!readiness) continue;
+    const oState = classifyOpportunity(readiness);
+    if (oState === "submit_now") projSubmitReady += 1;
+    else if (oState === "in_progress") projInProgress += 1;
+    else projBlocked += 1;
+  }
+  const jobFilled = submissions.some((s: any) => s.stage === "placed");
+  const advancedActive = mostAdvancedActive(
+    (submissions as any[])
+      .filter((s) => IN_PIPELINE_STAGES.includes(s.stage as PipelineStage))
+      .map((s) => ({
+        stage: s.stage as PipelineStage,
+        updatedAt: (s.updated_at as string | null) ?? null,
+      })),
+  );
+  const daysInStage = advancedActive?.updatedAt
+    ? Math.max(
+        0,
+        Math.floor(
+          (Date.now() - new Date(advancedActive.updatedAt).getTime()) /
+            86_400_000,
+        ),
+      )
+    : null;
+  const projection = projectTimeToFill({
+    filled: jobFilled,
+    mostAdvancedActiveStage: advancedActive?.stage ?? null,
+    daysInCurrentStage: daysInStage,
+    submitReadyCount: projSubmitReady,
+    inProgressCount: projInProgress,
+    blockedCount: projBlocked,
+  });
+  const projDate = projectedStartDate(projection.daysToFill);
+
   const rates: { label: string; value: number | null }[] = [
     { label: "Hourly", value: job.rate_hourly },
     { label: "Callback", value: job.rate_callback },
@@ -248,6 +306,66 @@ export default async function JobDetailPage({
               Update
             </button>
           </form>
+        </div>
+
+        {/* ── Time-to-fill projection ──────────────────────────── */}
+        <div
+          className="row"
+          style={{
+            gap: 8,
+            marginTop: 14,
+            paddingTop: 14,
+            borderTop: "1px solid var(--border)",
+            flexWrap: "wrap",
+            alignItems: "center",
+          }}
+          title={projection.basis}
+        >
+          <span
+            className="muted"
+            style={{
+              fontSize: 11,
+              fontWeight: 700,
+              textTransform: "uppercase",
+              letterSpacing: 0.4,
+            }}
+          >
+            Projected start
+          </span>
+          {projection.daysToFill !== null && projDate ? (
+            <>
+              <span className="badge badge-teal">
+                ~{projection.daysToFill}d · {fmtDate(projDate.toISOString())}
+              </span>
+              <span
+                className={`badge ${
+                  badgeTone[
+                    PROJECTION_CONFIDENCE_META[projection.confidence].tone
+                  ] ?? "badge-muted"
+                }`}
+              >
+                {PROJECTION_CONFIDENCE_META[projection.confidence].label}{" "}
+                confidence
+              </span>
+              <span className="muted" style={{ fontSize: 12 }}>
+                {projection.basis}
+              </span>
+            </>
+          ) : jobFilled ? (
+            <span className="badge badge-muted">Placed</span>
+          ) : (
+            <span className="muted" style={{ fontSize: 12 }}>
+              {projection.basis}
+            </span>
+          )}
+          <div className="spacer" />
+          <Link
+            href="/jobs/health"
+            className="muted"
+            style={{ fontSize: 11, fontWeight: 600 }}
+          >
+            Job-health board →
+          </Link>
         </div>
       </div>
 

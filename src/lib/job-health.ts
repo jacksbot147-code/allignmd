@@ -598,3 +598,72 @@ export const PROJECTION_CONFIDENCE_META: Record<
     hint: "No projection — needs sourcing or unblocking first.",
   },
 };
+
+// ── Dashboard morning briefing: projected fills this month ───────────────
+//
+// The full `projectTimeToFill` engine folds in submit-ready / in-progress
+// lead counts from the (job × provider) opportunities cross-product — too
+// heavy to run on every dashboard render (the dashboard uses
+// `classifyJobHealthLite` for exactly this reason — see its docblock above).
+// This lite variant projects ONLY from a job's real active in-pipeline
+// submissions: it picks the most-advanced active submission and rolls the
+// remaining per-stage SLAs forward by delegating to `projectTimeToFill` with
+// the lead counts zeroed. That is precisely the `high`-confidence path of the
+// full engine, so the two can never disagree when a job has active movement.
+//
+// A job with no active submission returns `daysToFill: null` here. The full
+// board at /jobs/health (which runs the roster cross-product) may still
+// project such a job at medium/low confidence from its submit-ready or
+// in-progress leads — so the board is the canonical, fuller view, and the
+// dashboard widget that uses this helper links there for the complete picture.
+
+/** Minimal active-submission shape the lite projection consumes. */
+export interface ActiveSubmissionLite {
+  stage: PipelineStage;
+  updatedAt: string | null;
+}
+
+/**
+ * High-confidence-only time-to-fill projection for the dashboard. Picks the
+ * most-advanced active in-pipeline submission, measures its time-in-stage off
+ * `updatedAt` (the same `updated_at`-as-stage-clock proxy `pipeline-aging.ts`
+ * uses), and delegates to `projectTimeToFill`. Returns `daysToFill: null` when
+ * the job has no active in-pipeline submission.
+ */
+export function projectTimeToFillLite(
+  activeSubs: ActiveSubmissionLite[],
+  now: Date = new Date(),
+): ProjectionVerdict {
+  const advanced = mostAdvancedActive(activeSubs);
+  if (!advanced) {
+    return {
+      daysToFill: null,
+      confidence: "unknown",
+      basis:
+        "No active in-pipeline submission — see the job-health board for a full projection.",
+    };
+  }
+  const ts = advanced.updatedAt ? new Date(advanced.updatedAt).getTime() : NaN;
+  const daysInStage = Number.isFinite(ts)
+    ? Math.max(0, Math.floor((now.getTime() - ts) / 86_400_000))
+    : null;
+  return projectTimeToFill({
+    filled: false,
+    mostAdvancedActiveStage: advanced.stage,
+    daysInCurrentStage: daysInStage,
+    submitReadyCount: 0,
+    inProgressCount: 0,
+    blockedCount: 0,
+  });
+}
+
+/** True when `date` falls in the same calendar month and year as `now`. */
+export function isSameCalendarMonth(
+  date: Date,
+  now: Date = new Date(),
+): boolean {
+  return (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth()
+  );
+}

@@ -8,6 +8,8 @@ import {
   IconAlert,
   IconPipeline,
   IconActivity,
+  IconCalendarCheck,
+  IconRedeploy,
 } from "@/components/icons";
 import { needsAttention } from "@/lib/credentials";
 import { CREDENTIAL_LABELS, PIPELINE_STAGES, STAGE_LABELS, ACTIVITY_LABELS } from "@/lib/constants";
@@ -23,10 +25,24 @@ import {
   classifyJobHealthLite,
   daysOpen,
   IN_PIPELINE_STAGES,
+  isSameCalendarMonth,
   JOB_HEALTH_META,
+  mostAdvancedActive,
+  projectTimeToFillLite,
+  projectedStartDate,
+  type ActiveSubmissionLite,
   type JobHealthState,
 } from "@/lib/job-health";
+import {
+  classifyRedeploy,
+  redeployRank,
+  summarizeRedeploy,
+  REDEPLOY_META,
+  type RedeployBand,
+  type RedeployVerdict,
+} from "@/lib/redeployment";
 import type { PipelineStage } from "@/lib/types";
+import { draftRedeployOutreach } from "../redeploy/actions";
 
 // Maps a pipeline-aging tone onto the project's badge classes — same convention
 // as /pipeline, /opportunities and /today.
@@ -41,12 +57,23 @@ const badgeTone: Record<string, string> = {
 export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: { drafted?: string; error?: string };
+}) {
   const user = await getAppUser();
   const supabase = createClient();
 
-  const [providersRes, credsRes, activitiesRes, tasksRes, jobsRes, subsRes] =
-    await Promise.all([
+  const [
+    providersRes,
+    credsRes,
+    activitiesRes,
+    tasksRes,
+    jobsRes,
+    subsRes,
+    placedSubsRes,
+  ] = await Promise.all([
       supabase
         .from("providers")
         .select(
@@ -71,7 +98,18 @@ export default async function DashboardPage() {
         )
         .eq("status", "open")
         .order("created_at", { ascending: false }),
-      supabase.from("submissions").select("id, job_id, stage"),
+      supabase.from("submissions").select("id, job_id, stage, updated_at"),
+      // Placed submissions with their assignment end date — feeds the
+      // "Coming off assignment" widget. `assignment_end_date` (migration 0015)
+      // may not exist yet; this query is read defensively (its `.error` flips
+      // the widget to a clean "not set up" state) so the dashboard never
+      // crashes on a missing column.
+      supabase
+        .from("submissions")
+        .select(
+          "provider_id, placed_on, assignment_end_date, job:jobs(title, facility:facilities(name))",
+        )
+        .eq("stage", "placed"),
     ]);
 
   const providers = providersRes.data ?? [];
@@ -214,6 +252,139 @@ export default async function DashboardPage() {
     0,
   );
 
+  // ── Projected fills this month morning briefing ──────────────────
+  //
+  // Forward-looking complement to the jobs-at-risk widget: where that flags
+  // the requisitions that are stuck, this flags the ones landing soon. Reuses
+  // `projectTimeToFillLite` from src/lib/job-health.ts — the high-confidence
+  // subset of the /jobs/health projection engine that runs off a job's active
+  // in-pipeline submissions only, so it renders cheaply on every dashboard
+  // load (same reason the at-risk widget uses `classifyJobHealthLite`). The
+  // full board at /jobs/health also projects credentialing-stage leads at
+  // medium/low confidence and is the canonical view — the "View board →" link
+  // points there.
+  const activeSubsByJob = new Map<string, ActiveSubmissionLite[]>();
+  for (const s of submissions as {
+    job_id: string;
+    stage: PipelineStage;
+    updated_at: string | null;
+  }[]) {
+    if (!IN_PIPELINE_STAGES.includes(s.stage)) continue;
+    const list = activeSubsByJob.get(s.job_id) ?? [];
+    list.push({ stage: s.stage, updatedAt: s.updated_at });
+    activeSubsByJob.set(s.job_id, list);
+  }
+  type ProjectedFill = {
+    id: string;
+    title: string;
+    facilityName: string | null;
+    facilityState: string | null;
+    stage: PipelineStage | null;
+    days: number;
+    date: string;
+    basis: string;
+  };
+  const projectedFills: ProjectedFill[] = openJobs
+    .map((j: any): ProjectedFill | null => {
+      const stages = subsByJob.get(j.id) ?? [];
+      if (stages.some((st) => st === "placed")) return null;
+      const active = activeSubsByJob.get(j.id) ?? [];
+      const proj = projectTimeToFillLite(active, now);
+      const date = projectedStartDate(proj.daysToFill, now);
+      if (proj.daysToFill === null || date === null) return null;
+      if (!isSameCalendarMonth(date, now)) return null;
+      const advanced = mostAdvancedActive(active);
+      return {
+        id: j.id as string,
+        title: j.title as string,
+        facilityName: j.facility?.name ?? null,
+        facilityState: j.facility?.state ?? null,
+        stage: advanced?.stage ?? null,
+        days: proj.daysToFill,
+        date: date.toISOString(),
+        basis: proj.basis,
+      };
+    })
+    .filter((x: ProjectedFill | null): x is ProjectedFill => x !== null)
+    .sort((a, b) => a.days - b.days);
+  const projectedFillsCount = projectedFills.length;
+  const soonestFill = projectedFills[0] ?? null;
+  const monthLabel = now.toLocaleDateString("en-US", { month: "long" });
+
+  // ── Coming-off-assignment morning briefing ───────────────────────
+  //
+  // The END of the placement lifecycle on the landing page: which placed
+  // clinicians are coming off assignment, so redeployment outreach starts
+  // before the last shift, not after. Reuses `classifyRedeploy` /
+  // `summarizeRedeploy` from src/lib/redeployment.ts verbatim — the same
+  // engine the /redeploy radar runs — so this widget and the board can never
+  // drift. It deliberately omits the radar's (placed clinician × open job)
+  // next-role lead cross-product so it renders cheaply on every dashboard
+  // load (same reason the jobs-at-risk widget uses the Lite classifier); the
+  // full radar at /redeploy surfaces the leads and the "View radar →" link
+  // points there. The placed-submission read is guarded: a missing migration
+  // 0015 (`assignment_end_date`) degrades the whole widget to a clean
+  // "not set up" prompt rather than crashing.
+  const redeployReady = !placedSubsRes.error;
+
+  type ComingOffRow = {
+    id: string;
+    full_name: string;
+    clinician_role: string | null;
+    specialty: string | null;
+    jobTitle: string | null;
+    facilityName: string | null;
+    verdict: RedeployVerdict;
+  };
+  // Latest placed submission per provider — the assignment on the radar.
+  const latestPlacedSub = new Map<
+    string,
+    { placed_on: string | null; endDate: string | null; jobTitle: string | null; facilityName: string | null }
+  >();
+  for (const s of (placedSubsRes.data as any[]) ?? []) {
+    const existing = latestPlacedSub.get(s.provider_id);
+    if (existing && (existing.placed_on ?? "") >= (s.placed_on ?? "")) continue;
+    const job = Array.isArray(s.job) ? s.job[0] : s.job;
+    const facility = job
+      ? Array.isArray(job.facility)
+        ? job.facility[0]
+        : job.facility
+      : null;
+    latestPlacedSub.set(s.provider_id, {
+      placed_on: s.placed_on ?? null,
+      endDate: s.assignment_end_date ?? null,
+      jobTitle: job?.title ?? null,
+      facilityName: facility?.name ?? null,
+    });
+  }
+  const comingOffRows: ComingOffRow[] = placed.map((p: any) => {
+    const sub = latestPlacedSub.get(p.id) ?? null;
+    return {
+      id: p.id,
+      full_name: p.full_name,
+      clinician_role: p.clinician_role,
+      specialty: p.specialty,
+      jobTitle: sub?.jobTitle ?? null,
+      facilityName: sub?.facilityName ?? null,
+      verdict: classifyRedeploy(sub?.endDate ?? null),
+    };
+  });
+  const redeployBoard = summarizeRedeploy(comingOffRows.map((r) => r.verdict));
+  // Surface the actionable bands (ended + ending ≤30d), most urgent first.
+  const ACTIONABLE_BANDS: RedeployBand[] = ["ended", "ending_soon"];
+  const comingOffList = comingOffRows
+    .filter((r) => ACTIONABLE_BANDS.includes(r.verdict.band))
+    .sort((a, b) => {
+      const byBand =
+        redeployRank(a.verdict.band) - redeployRank(b.verdict.band);
+      if (byBand !== 0) return byBand;
+      const aDays = a.verdict.daysToEnd ?? Number.POSITIVE_INFINITY;
+      const bDays = b.verdict.daysToEnd ?? Number.POSITIVE_INFINITY;
+      if (aDays !== bDays) return aDays - bDays;
+      return a.full_name.localeCompare(b.full_name);
+    })
+    .slice(0, 5);
+
   const kpis = [
     { label: "Providers", value: providers.length, sub: "in the CRM" },
     { label: "Active pipeline", value: inPipeline.length, sub: "not yet placed" },
@@ -242,6 +413,17 @@ export default async function DashboardPage() {
           </p>
         </div>
       </div>
+
+      {searchParams.error && (
+        <div className="alert alert-danger">{searchParams.error}</div>
+      )}
+
+      {searchParams.drafted && (
+        <div className="alert alert-ok">
+          Drafted redeployment email + SMS for {searchParams.drafted} — review,
+          edit and send them from <Link href="/outreach">Outreach</Link>.
+        </div>
+      )}
 
       <div className="kpi-grid kpi-grid-3">
         {kpis.map((k) => (
@@ -484,6 +666,288 @@ export default async function DashboardPage() {
                             >
                               {meta.label}
                             </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-head">
+              <h3>
+                <span className="row" style={{ gap: 7 }}>
+                  <IconCalendarCheck
+                    width={15}
+                    height={15}
+                    style={{ color: "var(--teal)" }}
+                  />
+                  Projected fills this month
+                </span>
+              </h3>
+              <Link
+                href="/jobs/health"
+                className="muted"
+                style={{ fontSize: 12, fontWeight: 600 }}
+              >
+                View board →
+              </Link>
+            </div>
+            {projectedFillsCount === 0 ? (
+              <EmptyState
+                title="No fills projected this month"
+                hint="No open requisition has an active in-pipeline candidate projected to place before month-end. The job-health board projects credentialing-stage leads too."
+              />
+            ) : (
+              <>
+                <div
+                  className="card-pad"
+                  style={{
+                    paddingTop: 0,
+                    paddingBottom: 6,
+                    display: "flex",
+                    gap: 16,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>
+                    <span className="badge badge-ok" style={{ marginRight: 6 }}>
+                      {projectedFillsCount}
+                    </span>
+                    projected to fill in {monthLabel}
+                  </span>
+                  {soonestFill && (
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      soonest:{" "}
+                      <b style={{ color: "var(--text)" }}>
+                        {fmtDate(soonestFill.date)}
+                      </b>{" "}
+                      (~{soonestFill.days}d)
+                    </span>
+                  )}
+                </div>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Requisition</th>
+                      <th>Stage</th>
+                      <th>In</th>
+                      <th>Projected</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {projectedFills.slice(0, 5).map((f) => (
+                      <tr key={f.id}>
+                        <td>
+                          <Link
+                            href={`/jobs/${f.id}`}
+                            style={{ fontWeight: 600 }}
+                          >
+                            {f.title}
+                          </Link>
+                          {(f.facilityName || f.facilityState) && (
+                            <div className="muted" style={{ fontSize: 11 }}>
+                              {f.facilityName ?? "—"}
+                              {f.facilityState ? ` · ${f.facilityState}` : ""}
+                            </div>
+                          )}
+                        </td>
+                        <td className="muted">
+                          {f.stage ? STAGE_LABELS[f.stage] : "—"}
+                        </td>
+                        <td className="muted" title={f.basis}>
+                          ~{f.days}d
+                        </td>
+                        <td className="muted">{fmtDate(f.date)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-head">
+              <h3>
+                <span className="row" style={{ gap: 7 }}>
+                  <IconRedeploy
+                    width={15}
+                    height={15}
+                    style={{ color: "var(--danger)" }}
+                  />
+                  Coming off assignment
+                </span>
+              </h3>
+              <Link
+                href="/redeploy"
+                className="muted"
+                style={{ fontSize: 12, fontWeight: 600 }}
+              >
+                View radar →
+              </Link>
+            </div>
+            {!redeployReady ? (
+              <EmptyState
+                title="Assignment-date tracking isn't set up"
+                hint="Apply migration 0015_assignment_end_dates.sql to record assignment end dates and surface redeployments here."
+              />
+            ) : redeployBoard.total === 0 ? (
+              <EmptyState
+                title="No clinicians on assignment"
+                hint="Clinicians in the Placed stage appear here as their assignments approach the end."
+              />
+            ) : comingOffList.length === 0 ? (
+              <EmptyState
+                title="No redeployments due"
+                hint={
+                  redeployBoard.counts.unknown > 0
+                    ? `No assignment has ended or ends within 30 days. ${redeployBoard.counts.unknown} placed clinician${redeployBoard.counts.unknown === 1 ? " has" : "s have"} no end date on file — record dates on the radar to watch them.`
+                    : "No assignment has ended or ends within the next 30 days."
+                }
+              />
+            ) : (
+              <>
+                <div
+                  className="card-pad"
+                  style={{
+                    paddingTop: 0,
+                    paddingBottom: 6,
+                    display: "flex",
+                    gap: 16,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>
+                    <span
+                      className="badge badge-danger"
+                      style={{ marginRight: 6 }}
+                    >
+                      {redeployBoard.counts.ended}
+                    </span>
+                    ended
+                  </span>
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>
+                    <span
+                      className="badge badge-warn"
+                      style={{ marginRight: 6 }}
+                    >
+                      {redeployBoard.counts.ending_soon}
+                    </span>
+                    ending ≤ 30d
+                  </span>
+                  {redeployBoard.counts.unknown > 0 && (
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      no end date:{" "}
+                      <b style={{ color: "var(--text)" }}>
+                        {redeployBoard.counts.unknown}
+                      </b>
+                    </span>
+                  )}
+                </div>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Clinician</th>
+                      <th>Assignment</th>
+                      <th>Ends</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {comingOffList.map((r) => {
+                      const meta = REDEPLOY_META[r.verdict.band];
+                      return (
+                        <tr key={r.id}>
+                          <td>
+                            <Link
+                              href={`/providers/${r.id}?tab=credentialing`}
+                              style={{ fontWeight: 600 }}
+                            >
+                              {r.full_name}
+                            </Link>
+                            {r.clinician_role && (
+                              <div className="muted" style={{ fontSize: 11 }}>
+                                {r.clinician_role}
+                                {r.specialty ? ` · ${r.specialty}` : ""}
+                              </div>
+                            )}
+                          </td>
+                          <td className="muted">
+                            {r.jobTitle ?? "—"}
+                            {r.facilityName ? (
+                              <div style={{ fontSize: 11 }}>
+                                {r.facilityName}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="muted">
+                            {r.verdict.daysToEnd != null
+                              ? r.verdict.daysToEnd < 0
+                                ? `${Math.abs(r.verdict.daysToEnd)}d ago`
+                                : `in ${r.verdict.daysToEnd}d`
+                              : "—"}
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                badgeTone[meta.tone] ?? "badge-muted"
+                              }`}
+                              title={r.verdict.summary}
+                            >
+                              {meta.label}
+                            </span>
+                          </td>
+                          <td>
+                            {/* One-click redeployment outreach, the same
+                                draft-only action the /redeploy radar runs.
+                                The dashboard widget doesn't compute next-role
+                                leads, so the lead fields are omitted (the
+                                builder degrades to continuity-only copy);
+                                return_to keeps the recruiter on the dashboard.
+                                Nothing is sent. */}
+                            <form action={draftRedeployOutreach}>
+                              <input
+                                type="hidden"
+                                name="provider_id"
+                                value={r.id}
+                              />
+                              <input
+                                type="hidden"
+                                name="current_facility"
+                                value={r.facilityName ?? ""}
+                              />
+                              <input
+                                type="hidden"
+                                name="days_to_end"
+                                value={
+                                  r.verdict.daysToEnd != null
+                                    ? String(r.verdict.daysToEnd)
+                                    : ""
+                                }
+                              />
+                              <input
+                                type="hidden"
+                                name="ended"
+                                value={r.verdict.band === "ended" ? "1" : ""}
+                              />
+                              <input
+                                type="hidden"
+                                name="return_to"
+                                value="/dashboard"
+                              />
+                              <button
+                                className="btn btn-sm"
+                                type="submit"
+                                title="Generate an email + SMS redeployment draft for this clinician (logged to Outreach — nothing is sent)"
+                              >
+                                Draft outreach
+                              </button>
+                            </form>
                           </td>
                         </tr>
                       );

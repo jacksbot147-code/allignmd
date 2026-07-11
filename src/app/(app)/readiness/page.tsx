@@ -221,6 +221,19 @@ export default async function ReadinessPage({
             {READINESS_META[t].label} ({tierCounts[t]})
           </Link>
         ))}
+        <div className="spacer" />
+        {visible.length > 0 && (
+          <a
+            href={`/api/readiness/export${tierParam ? `?tier=${tierParam}` : ""}`}
+            className="btn btn-sm"
+            style={{ marginLeft: 12 }}
+            title={`Download ${
+              tierParam ? `the "${READINESS_META[tierParam].label}"` : "every"
+            } clinician's placement readiness as a CSV (audit-ready deployment-pool export)`}
+          >
+            Export CSV
+          </a>
+        )}
       </div>
 
       {providers.length === 0 ? (

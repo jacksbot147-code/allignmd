@@ -42,6 +42,13 @@ export const IconCredentials = (p: P) => (
     <path d="M8.5 13.5l2.2 2.2 4.8-5" />
   </svg>
 );
+export const IconMonitor = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M8 11l2.2 2.2L14.5 9" />
+    <path d="M16.5 16.5L21 21" />
+  </svg>
+);
 export const IconJobs = (p: P) => (
   <svg {...base(p)}>
     <rect x="3" y="7" width="18" height="13" rx="2" />
@@ -158,6 +165,21 @@ export const IconOpportunity = (p: P) => (
     <circle cx="12" cy="12" r="1.4" />
   </svg>
 );
+// Calendar with a check — projected fills landing this month.
+export const IconCalendarCheck = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3" y="4.5" width="18" height="16.5" rx="2" />
+    <path d="M3 9h18M8 3v3M16 3v3" />
+    <path d="M9 14.5l2 2 4-4" />
+  </svg>
+);
+// Bulleted checklist — the credentialing worklist (open items to chase).
+export const IconWorklist = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+  </svg>
+);
 // Sunrise over horizon — today's prioritised desk work.
 export const IconToday = (p: P) => (
   <svg {...base(p)}>
@@ -166,5 +188,21 @@ export const IconToday = (p: P) => (
     <path d="M12 5v3" />
     <path d="M5.6 8.6l1.7 1.7" />
     <path d="M18.4 8.6l-1.7 1.7" />
+  </svg>
+);
+// Circular arrows — redeployment: the next assignment in motion.
+export const IconRedeploy = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M20 11a8 8 0 0 0-14.9-3" />
+    <path d="M5 3v5h5" />
+    <path d="M4 13a8 8 0 0 0 14.9 3" />
+    <path d="M19 21v-5h-5" />
+  </svg>
+);
+// Shield with a pulse line — on-assignment compliance monitoring.
+export const IconPlacements = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3z" />
+    <path d="M8 12h2l1.2-2.4 1.6 4.4 1.2-2h2" />
   </svg>
 );

@@ -25,10 +25,21 @@ export interface MatchReason {
   text: string;
 }
 
+export interface MatchComponent {
+  key: MatchReasonKind;
+  label: string;
+  weight: number;
+  points: number; // 0..weight, rounded
+  ratio: number; // points / weight, 0..1
+  tone: "ok" | "warn" | "danger";
+}
+
 export interface MatchResult {
   score: number; // 0–100, rounded
   tier: MatchTier;
   reasons: MatchReason[];
+  /** Per-factor weighted breakdown driving the "why this match" UI. */
+  components: MatchComponent[];
 }
 
 // ── Component weights (sum = 100) ─────────────────────────────────────────
@@ -298,7 +309,22 @@ export function scoreMatch(input: MatchInput): MatchResult {
   if (major.license) cap("stretch");
   if (major.certs) cap("fair");
 
-  return { score, tier, reasons };
+  const componentInputs: [MatchReasonKind, string, number, number][] = [
+    ["license", "Licensure & state coverage", W_LICENSE, licenseScore],
+    ["specialty", "Specialty fit", W_SPECIALTY, specialtyScore],
+    ["certs", "Required certifications", W_CERTS, certScore],
+    ["experience", "Experience", W_EXPERIENCE, expScore],
+    ["location", "Location / telehealth", W_LOCATION, locationScore],
+  ];
+  const components: MatchComponent[] = componentInputs.map(
+    ([key, label, weight, points]) => {
+      const ratio = weight > 0 ? points / weight : 0;
+      const tone = ratio >= 0.75 ? "ok" : ratio >= 0.4 ? "warn" : "danger";
+      return { key, label, weight, points, ratio, tone };
+    },
+  );
+
+  return { score, tier, reasons, components };
 }
 
 export const TIER_META: Record<

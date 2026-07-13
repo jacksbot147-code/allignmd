@@ -1,0 +1,6 @@
+node_modules
+.next
+src/lib/__tests__/
+**/*.test.ts
+vitest.config.ts
+_stale-git-locks-safe-to-delete/

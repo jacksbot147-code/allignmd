@@ -13,6 +13,7 @@ import {
 } from "@/lib/constants";
 import { fmtMoney, fmtDate } from "@/lib/format";
 import { scoreMatch, TIER_META } from "@/lib/match";
+import { StateComplianceCard } from "@/components/state-compliance-card";
 import { computeReadiness, READINESS_META } from "@/lib/readiness";
 import type { ReadinessResult } from "@/lib/readiness";
 import { classifyOpportunity, isOpportunityMatch } from "@/lib/opportunities";
@@ -368,6 +369,12 @@ export default async function JobDetailPage({
           </Link>
         </div>
       </div>
+
+      {facility?.state && (
+        <div style={{ marginBottom: 18 }}>
+          <StateComplianceCard state={facility.state} />
+        </div>
+      )}
 
       <div className="grid-2" style={{ marginBottom: 18 }}>
         {/* ── Job detail ───────────────────────────────────────── */}

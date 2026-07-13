@@ -50,6 +50,7 @@ const NAV: {
   { href: "/worklist", label: "Worklist", icon: <IconWorklist className="ico" /> },
   { href: "/licensing", label: "Licensing", icon: <IconLicensing className="ico" /> },
   { href: "/reports", label: "Reports", icon: <IconReports className="ico" /> },
+  { href: "/compliance", label: "Launch & compliance", icon: <IconShield className="ico" /> },
   { href: "/outreach", label: "Outreach", icon: <IconOutreach className="ico" /> },
   { href: "/import", label: "Import", icon: <IconImport className="ico" /> },
   { href: "/team", label: "Team & access", icon: <IconShield className="ico" />, adminOnly: true },

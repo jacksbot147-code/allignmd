@@ -25,6 +25,7 @@ import { expiryCopy, needsAttention } from "@/lib/credentials";
 import { fmtDate, fmtDateTime, initials, titleCase } from "@/lib/format";
 import { scoreMatch, TIER_META } from "@/lib/match";
 import { MatchBreakdown } from "@/components/match-breakdown";
+import { EngagementBadge } from "@/components/engagement-badge";
 import {
   addCredential,
   verifyCredential,
@@ -454,6 +455,7 @@ export default async function ProviderDetailPage({
                     <th>Facility</th>
                     <th>Match</th>
                     <th>Tier</th>
+                    <th>Engagement</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -488,6 +490,12 @@ export default async function ProviderDetailPage({
                           <span className={`badge ${badgeTone[meta.tone]}`}>
                             {meta.label}
                           </span>
+                        </td>
+                        <td>
+                          <EngagementBadge
+                            role={provider.clinician_role}
+                            state={job.facility?.state}
+                          />
                         </td>
                       </tr>
                     );

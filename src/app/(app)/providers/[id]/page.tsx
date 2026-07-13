@@ -24,6 +24,7 @@ import {
 import { expiryCopy, needsAttention } from "@/lib/credentials";
 import { fmtDate, fmtDateTime, initials, titleCase } from "@/lib/format";
 import { scoreMatch, TIER_META } from "@/lib/match";
+import { MatchBreakdown } from "@/components/match-breakdown";
 import {
   addCredential,
   verifyCredential,
@@ -416,6 +417,16 @@ export default async function ProviderDetailPage({
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ── Best-fit explainable breakdown ─────────────────────── */}
+      {tab === "overview" && jobMatches.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <MatchBreakdown
+            match={jobMatches[0].result}
+            title={`Best-fit job: ${jobMatches[0].job.title}`}
+          />
         </div>
       )}
 

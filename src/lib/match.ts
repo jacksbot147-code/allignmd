@@ -9,6 +9,8 @@
 //    relevant compact (NLC for nurses, IMLC for physicians, PT Compact).
 //  • The score is a weighted sum across five components, normalised to 100.
 
+import { STATE_COMPLIANCE, US_STATES } from "./compliance";
+
 export type MatchTier = "strong" | "fair" | "stretch" | "ineligible";
 
 export type MatchReasonKind =
@@ -50,25 +52,12 @@ const W_EXPERIENCE = 15;
 const W_LOCATION = 10;
 
 // ── Compact / multistate license member states ────────────────────────────
-// Advisory lists — review against the NCSBN / IMLCC rosters annually.
-// Last reviewed: May 2026. eNLC: CT and RI added (both have enacted the
-// Nurse Licensure Compact) — 41 jurisdictions listed here.
-const NURSE_COMPACT = new Set([
-  "AL", "AZ", "AR", "CO", "CT", "DE", "FL", "GA", "GU", "ID", "IN", "IA",
-  "KS", "KY", "LA", "ME", "MD", "MS", "MO", "MT", "NE", "NH", "NJ", "NM",
-  "NC", "ND", "OH", "OK", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT",
-  "VA", "WA", "WV", "WI", "WY",
-]);
-const PHYSICIAN_COMPACT = new Set([
-  "AL", "AZ", "CO", "DC", "GA", "GU", "IL", "IA", "ID", "KS", "KY", "ME",
-  "MD", "MI", "MN", "MS", "MT", "NE", "NV", "NH", "NJ", "NM", "ND", "OH",
-  "OK", "PA", "SC", "SD", "TN", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
-]);
-const PT_COMPACT = new Set([
-  "AZ", "AR", "CO", "DE", "FL", "GA", "IA", "KS", "KY", "LA", "ME", "MD",
-  "MS", "MO", "MT", "NE", "NH", "NJ", "NC", "ND", "OH", "OK", "OR", "PA",
-  "SC", "SD", "TN", "TX", "UT", "VA", "WA", "WV", "WI", "WY",
-]);
+// Single source of truth: derived from src/lib/compliance.ts (STATE_COMPLIANCE),
+// so the match engine and the /compliance matrix can never disagree. Maintain the
+// rosters in compliance.ts (review against NCSBN / IMLCC annually).
+const NURSE_COMPACT = new Set<string>(US_STATES.filter((s) => STATE_COMPLIANCE[s].nlc));
+const PHYSICIAN_COMPACT = new Set<string>(US_STATES.filter((s) => STATE_COMPLIANCE[s].imlc));
+const PT_COMPACT = new Set<string>(US_STATES.filter((s) => STATE_COMPLIANCE[s].ptCompact));
 
 /** Which licensure compact, if any, a clinician role participates in. */
 function compactFor(role: string | null | undefined): Set<string> | null {

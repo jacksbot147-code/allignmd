@@ -56,7 +56,16 @@ const STEPS = [
 ];
 
 export default async function LandingPage() {
-  const user = await getAppUser();
+  // The public landing page must render even if the database/auth client is
+  // unavailable (e.g. Supabase env vars missing in this environment). Never
+  // let a logged-out marketing page hard-crash with a 500 — fall back to the
+  // anonymous view instead.
+  let user: Awaited<ReturnType<typeof getAppUser>> = null;
+  try {
+    user = await getAppUser();
+  } catch {
+    user = null;
+  }
   // Logged-in users go to their own home — CRM dashboard or self-service
   // portal — depending on role.
   const home = user ? homePathForRole(user.role) : "/login?mode=signup";

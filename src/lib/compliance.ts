@@ -57,7 +57,7 @@ export interface StateCompliance {
 export const APRN_COMPACT_OPERATIONAL = false;
 export const PA_COMPACT_OPERATIONAL = false;
 
-const STATE_NAMES: Record<UsState, string> = {
+export const STATE_NAMES: Record<UsState, string> = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
   CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia",
   FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",

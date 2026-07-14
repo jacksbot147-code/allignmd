@@ -30,6 +30,7 @@ type NavItem = {
 // is scoped entirely to /clinician/* — one first-class side of the platform.
 const CLINICIAN_NAV: NavItem[] = [
   { href: "/clinician", label: "Home", icon: <IconDashboard className="ico" />, exact: true },
+  { href: "/clinician/onboarding", label: "Get started", icon: <IconReadiness className="ico" /> },
   { href: "/clinician/profile", label: "My profile", icon: <IconProviders className="ico" /> },
   { href: "/clinician/credentials", label: "Credentials", icon: <IconCredentials className="ico" /> },
   { href: "/clinician/readiness", label: "Readiness", icon: <IconReadiness className="ico" /> },

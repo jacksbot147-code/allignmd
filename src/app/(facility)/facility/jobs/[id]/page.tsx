@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { requireFacilityContact } from "@/lib/auth";
 import { EmptyState, StageBadge } from "@/components/ui";
+import { EngagementBadge } from "@/components/engagement-badge";
+import { StateComplianceCard } from "@/components/state-compliance-card";
 import { changeFacilityJobStatus } from "../../../actions";
 import {
   CREDENTIAL_LABELS,
@@ -216,6 +218,13 @@ export default async function FacilityJobPage({
         </div>
       </div>
 
+      {/* ── Compliance context for the facility's state ────────── */}
+      {job.facility?.state && (
+        <div style={{ marginBottom: 18 }}>
+          <StateComplianceCard state={job.facility.state} />
+        </div>
+      )}
+
       {/* ── Quick status change ────────────────────────────────── */}
       <div className="card card-pad" style={{ marginBottom: 18 }}>
         <form
@@ -270,6 +279,7 @@ export default async function FacilityJobPage({
                   <th>Clinician</th>
                   <th>Experience</th>
                   <th>Match</th>
+                  <th>Engagement</th>
                   <th>Submitted</th>
                   <th>Stage</th>
                 </tr>
@@ -310,6 +320,12 @@ export default async function FacilityJobPage({
                         ) : (
                           "—"
                         )}
+                      </td>
+                      <td>
+                        <EngagementBadge
+                          role={s.provider?.clinician_role}
+                          state={job.facility?.state}
+                        />
                       </td>
                       <td className="muted">{fmtDate(s.submitted_on)}</td>
                       <td>

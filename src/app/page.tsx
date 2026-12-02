@@ -1,11 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Wordmark } from "@/components/brand";
 import {
   IconShield,
   IconCredentials,
   IconActivity,
-  IconPipeline,
-  IconProviders,
   IconCheck,
   IconArrowRight,
 } from "@/components/icons";
@@ -14,88 +13,147 @@ import { homePathForRole } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
-const FEATURES = [
+export const metadata: Metadata = {
+  title: {
+    absolute: "AlignMD — Match clinicians to facility jobs by credentials",
+  },
+  description:
+    "AlignMD is a two-sided healthcare staffing platform. Clinicians and facilities get a rule-based match score across licensure, specialty, certifications, experience, and location.",
+  openGraph: {
+    title: "AlignMD — Match clinicians to facility jobs by credentials",
+    description:
+      "A credential-aware match for clinicians and healthcare facilities. The score is rule-based and explainable — licensure, specialty, certifications, experience, and location.",
+  },
+};
+
+const PATHS = [
   {
-    icon: <IconActivity />,
-    title: "A rule-based match score you can defend",
-    body: "Every clinician–job pair gets a transparent fit percentage across licensure, specialty, schedule and procedures — explainable, never a black box.",
-    lead: true,
+    id: "clinicians",
+    audience: "clinician" as const,
+    tag: "For clinicians",
+    title: "One credential profile",
+    lede: "NP, PA, MD, DO, CRNA, PT, OT, and SLP.",
+    points: [
+      "State licenses, DEA, board certifications, and life-support certs are structured fields",
+      "Compact licenses count in every member state of that compact",
+      "Expiry alerts fire automatically at 30, 60, and 90 days",
+    ],
+    cta: "Get started as a clinician",
   },
   {
-    icon: <IconCredentials />,
-    title: "Credential-aware profiles",
-    body: "Licenses, DEA, board certs and procedure competencies are first-class structured data — not free-text notes.",
+    id: "facilities",
+    audience: "facility" as const,
+    tag: "For facilities",
+    title: "Candidates scored against the job",
+    lede: "Inpatient, clinic, OR, emergency, urgent care, and telehealth.",
+    points: [
+      "A job states the specialty, license states, required certs, and experience",
+      "Every clinician gets an explainable 0–100 score, with gaps flagged",
+      "Sensitive-record changes are written to an audit log from day one",
+    ],
+    cta: "Get started as a facility",
+  },
+];
+
+const WHY = [
+  {
+    label: "How a match is chosen",
+    agency: "A recruiter compares notes, inboxes, and memory.",
+    align: "A rule-based score across licensure, specialty, certifications, experience, and location.",
   },
   {
-    icon: <IconShield />,
-    title: "Compliance from day one",
-    body: "Field-level permissions and a full audit trail are the foundation — built before a single sensitive record is stored.",
+    label: "Where credentials live",
+    agency: "PDFs, spreadsheets, and free-text notes.",
+    align: "Structured fields — state license, DEA, board certification, and life-support certs.",
   },
   {
-    icon: <IconCredentials />,
-    title: "Expiry tracking",
-    body: "Automatic 30/60/90-day alerts on every license and certification so a placement never lapses.",
-  },
-  {
-    icon: <IconPipeline />,
-    title: "Placement pipeline",
-    body: "From first screen to placed — a clear board that shows exactly where every clinician stands.",
-  },
-  {
-    icon: <IconProviders />,
-    title: "Verified references",
-    body: "Structured, callable references and primary-source verification status, ready for the facility's review.",
+    label: "Before a license expires",
+    agency: "Someone has to notice in time.",
+    align: "Automatic alerts at 30, 60, and 90 days, so a placement does not quietly lapse.",
   },
 ];
 
 const STEPS = [
-  { n: 1, t: "Build the profile", d: "Credentials, licensure and procedure competencies captured as structured data." },
-  { n: 2, t: "Define the job", d: "Facilities set hard requirements — license states, certs, minimum procedures." },
-  { n: 3, t: "Score the match", d: "A rule-based engine ranks fit as a clear, explainable percentage." },
-  { n: 4, t: "Place with confidence", d: "Track credentialing to placement with alerts that keep it compliant." },
+  {
+    n: "1",
+    t: "Put credentials on the record",
+    d: "Licenses, certifications, specialty, and experience are entered as data — not a résumé left in a folder.",
+  },
+  {
+    n: "2",
+    t: "Write what the job requires",
+    d: "The facility sets specialty, license states, required certifications, and minimum experience.",
+  },
+  {
+    n: "3",
+    t: "Read the score",
+    d: "Every pair is scored from 0 to 100. What helped and what is missing is written out. Gaps are flagged, not hidden.",
+  },
 ];
 
+function Arrow() {
+  return <IconArrowRight width={16} height={16} aria-hidden="true" />;
+}
+
 export default async function LandingPage() {
-  // The public landing page must render even if the database/auth client is
-  // unavailable (e.g. Supabase env vars missing in this environment). Never
-  // let a logged-out marketing page hard-crash with a 500 — fall back to the
-  // anonymous view instead.
+  // Skip the auth client entirely when this environment has no Supabase
+  // config — the public page must paint without a doomed network call.
+  // When config exists, a failure still falls back to the anonymous view.
   let user: Awaited<ReturnType<typeof getAppUser>> = null;
-  try {
-    user = await getAppUser();
-  } catch {
-    user = null;
+  const authConfigured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
+  if (authConfigured) {
+    try {
+      user = await getAppUser();
+    } catch {
+      user = null;
+    }
   }
-  // Logged-in users go to their own home — CRM dashboard or self-service
-  // portal — depending on role.
+
   const home = user ? homePathForRole(user.role) : "/login?mode=signup";
   const homeLabel = user
     ? isStaff(user.role)
       ? "Open dashboard"
       : "Open portal"
-    : null;
+    : "Get started";
+
+  const hrefFor = (audience?: "clinician" | "facility") => {
+    if (user) return home;
+    if (!audience) return "/login?mode=signup";
+    return `/login?mode=signup&audience=${audience}`;
+  };
 
   return (
     <div className="lp">
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <div className="lp-nav-wrap">
         <header>
-          <nav className="lp-nav">
+          <nav className="lp-nav" aria-label="Primary">
             <Link href="/" aria-label="AlignMD home">
               <Wordmark size={26} />
             </Link>
             <div className="lp-nav-links">
-              <a href="#features" className="hide-sm">Features</a>
-              <a href="#clinicians" className="hide-sm">For Clinicians</a>
-              <a href="#facilities" className="hide-sm">For Facilities</a>
-              <a href="#how" className="hide-sm">How it works</a>
+              <a href="#clinicians" className="hide-sm">
+                Clinicians
+              </a>
+              <a href="#facilities" className="hide-sm">
+                Facilities
+              </a>
+              <a href="#how" className="hide-sm">
+                How it works
+              </a>
               {user ? (
                 <Link href={home} className="btn btn-primary btn-sm">
                   {homeLabel}
                 </Link>
               ) : (
                 <>
-                  <Link href="/login" className="hide-sm">Sign in</Link>
-                  <Link href="/login?mode=signup" className="btn btn-primary btn-sm">
+                  <Link href="/login">Sign in</Link>
+                  <Link href={hrefFor()} className="btn btn-primary btn-sm">
                     Get started
                   </Link>
                 </>
@@ -105,213 +163,216 @@ export default async function LandingPage() {
         </header>
       </div>
 
-      {/* ── Hero — asymmetric two-column, layered match-preview visual ─── */}
-      <section className="lp-hero">
-        <div className="lp-hero-inner">
-          <div className="lp-hero-copy reveal reveal-1">
-            <span className="pill-note">
-              <IconShield width={12} height={12} /> Built compliance-first
-            </span>
-            <h1>
-              Precision matching for{" "}
-              <span className="accent">modern healthcare</span> staffing.
-            </h1>
-            <p className="sub">
-              AlignMD treats credentialing, licensure and procedure competency
-              as first-class data — so every clinician–job match is one you can
-              actually place.
-            </p>
-            <div className="cta-row">
-              <Link href={home} className="btn btn-primary btn-lg">
-                {user ? homeLabel : "Start free"}{" "}
-                <IconArrowRight width={16} height={16} />
-              </Link>
-              <a href="#how" className="btn btn-lg">See how it works</a>
+      <main id="main">
+        <section className="lp-hero" aria-labelledby="hero-title">
+          <div className="lp-hero-inner">
+            <div className="lp-hero-copy">
+              <p className="pill-note">
+                <IconShield width={12} height={12} aria-hidden="true" />
+                For clinicians and healthcare facilities
+              </p>
+              <h1 id="hero-title">
+                Match clinicians to facility jobs{" "}
+                <span className="accent">by credentials.</span>
+              </h1>
+              <p className="sub">
+                AlignMD scores every clinician–job pair from the license, the
+                specialty, and the certs. A traditional staffing desk does
+                that from a recruiter’s inbox.
+              </p>
+              <div className="cta-row">
+                <Link href={hrefFor()} className="btn btn-primary btn-lg">
+                  {homeLabel} <Arrow />
+                </Link>
+              </div>
+              <p className="lp-hero-next">
+                {user ? (
+                  <Link href={home}>Continue to your workspace</Link>
+                ) : (
+                  <>
+                    <Link href={hrefFor("clinician")}>I’m a clinician</Link>
+                    <Link href={hrefFor("facility")}>I’m a facility</Link>
+                  </>
+                )}
+              </p>
             </div>
-            <div className="lp-hero-proof">
-              <div className="stat">
-                <div className="n">5 roles</div>
-                <div className="l">NP · PA · MD · DO · CRNA</div>
-              </div>
-              <div className="stat">
-                <div className="n">30/60/90</div>
-                <div className="l">Expiry alerts, automatic</div>
-              </div>
-              <div className="stat">
-                <div className="n">100%</div>
-                <div className="l">Audited from day one</div>
-              </div>
-            </div>
-          </div>
 
-          {/* Layered "match" preview — concrete, premium, on-brand */}
-          <div className="lp-hero-visual reveal reveal-3">
-            <div className="match-card">
-              <div className="match-card-head">
-                <div>
-                  <div className="eyebrow" style={{ marginBottom: 4 }}>
-                    Match score
-                  </div>
-                  <div style={{ fontWeight: 700, fontSize: "var(--t-md)", letterSpacing: "-0.02em" }}>
-                    Locum Hospitalist · TX
-                  </div>
-                </div>
-                <div className="match-score-ring" aria-hidden="true">
-                  <span>94</span>
-                </div>
-              </div>
-              <div className="match-row">
-                <div className="mr-ico">
-                  <IconCredentials width={16} height={16} />
-                </div>
-                <div className="mr-text">
-                  <b>Licensure</b>
-                  <span>TX active · compact eligible</span>
-                </div>
-                <span className="badge badge-ok">
-                  <span className="dot" /> Pass
-                </span>
-              </div>
-              <div className="match-row">
-                <div className="mr-ico">
-                  <IconActivity width={16} height={16} />
-                </div>
-                <div className="mr-text">
-                  <b>Specialty fit</b>
-                  <span>Internal Medicine · 8 yrs</span>
-                </div>
-                <span className="badge badge-ok">
-                  <span className="dot" /> Strong
-                </span>
-              </div>
-              <div className="match-row">
-                <div className="mr-ico">
-                  <IconShield width={16} height={16} />
-                </div>
-                <div className="mr-text">
-                  <b>Credentialing</b>
-                  <span>Packet 11 / 12 complete</span>
-                </div>
-                <span className="badge badge-warn">
-                  <span className="dot" /> Review
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Features — varied grid, one wide focal feature ─────────────── */}
-      <section className="lp-section" id="features">
-        <div className="lp-section-head">
-          <span className="eyebrow">Why AlignMD</span>
-          <h2>Depth where generic recruiting CRMs are shallow</h2>
-          <p className="lead">
-            A placement works because the credentials, the licensure and the
-            procedure mix line up. AlignMD is built around exactly that.
-          </p>
-        </div>
-        <div className="feature-grid">
-          {FEATURES.map((f) => (
-            <div
-              className={`feature${f.lead ? " feature-lead" : ""}`}
-              key={f.title}
+            <aside
+              className="lp-hero-visual"
+              aria-label="Example match score. Illustrative only — not a live placement."
             >
-              <div className="f-ico">{f.icon}</div>
-              <h3>{f.title}</h3>
-              <p>{f.body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+              <div className="match-card">
+                <div className="match-card-head">
+                  <div>
+                    <div className="eyebrow">Example score</div>
+                    <div className="match-card-title">Hospitalist role</div>
+                  </div>
+                  <div className="match-score-ring" aria-hidden="true">
+                    <span>80</span>
+                  </div>
+                </div>
+                <div className="match-row">
+                  <div className="mr-ico">
+                    <IconCredentials width={16} height={16} />
+                  </div>
+                  <div className="mr-text">
+                    <b>Licensure</b>
+                    <span>Active license in the job’s state</span>
+                  </div>
+                  <span className="badge badge-ok">
+                    <span className="dot" /> Pass
+                  </span>
+                </div>
+                <div className="match-row">
+                  <div className="mr-ico">
+                    <IconActivity width={16} height={16} />
+                  </div>
+                  <div className="mr-text">
+                    <b>Specialty</b>
+                    <span>Specialty matches the job</span>
+                  </div>
+                  <span className="badge badge-ok">
+                    <span className="dot" /> Strong
+                  </span>
+                </div>
+                <div className="match-row">
+                  <div className="mr-ico">
+                    <IconShield width={16} height={16} />
+                  </div>
+                  <div className="mr-text">
+                    <b>Certifications</b>
+                    <span>A required cert is missing</span>
+                  </div>
+                  <span className="badge badge-warn">
+                    <span className="dot" /> Review
+                  </span>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
 
-      {/* ── Two-sided value prop ───────────────────────────────────────── */}
-      <section className="lp-section alt">
-        <div>
-          <div className="lp-section-head center">
-            <span className="eyebrow">Two sides, one match</span>
-            <h2>Made for both ends of the placement</h2>
+        <section className="lp-section alt" aria-labelledby="paths-title">
+          <div>
+            <div className="lp-section-head">
+              <p className="eyebrow">Two sides, one score</p>
+              <h2 id="paths-title">Pick the side you are on</h2>
+              <p className="lead">
+                Same workspace either way. The first account is the admin.
+                Clinician and facility portals open from inside it.
+              </p>
+            </div>
+            <div className="split">
+              {PATHS.map((path) => (
+                <article
+                  key={path.id}
+                  id={path.id}
+                  className={`split-card${path.id === "facilities" ? " dark" : ""}`}
+                >
+                  <p className="sc-tag">{path.tag}</p>
+                  <h3>{path.title}</h3>
+                  <p>{path.lede}</p>
+                  <ul className="check-list">
+                    {path.points.map((point) => (
+                      <li key={point}>
+                        <span className="ck">
+                          <IconCheck width={12} height={12} />
+                        </span>
+                        {point}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    href={hrefFor(path.audience)}
+                    className="btn btn-primary btn-lg"
+                  >
+                    {user ? homeLabel : path.cta} <Arrow />
+                  </Link>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="lp-section" aria-labelledby="why-title">
+          <div className="lp-section-head">
+            <p className="eyebrow">Why AlignMD</p>
+            <h2 id="why-title">
+              Credential-aware matching, not a recruiter’s memory
+            </h2>
             <p className="lead">
-              Clinicians get a credential profile that travels. Facilities get
-              candidates that actually clear requirements.
+              What a traditional staffing desk holds in someone’s head,
+              AlignMD keeps on the record.
             </p>
           </div>
-          <div className="split">
-            <div className="split-card" id="clinicians">
-              <span className="sc-tag">For clinicians</span>
-              <h3>One profile, every submission</h3>
-              <p>NP · PA · MD · DO · CRNA</p>
-              <ul className="check-list">
-                {[
-                  "One credential-aware profile, reused for every submission",
-                  "Multi-state and compact licensure tracked properly",
-                  "Procedure competencies rated and surfaced to facilities",
-                  "Expiry alerts so a license never quietly lapses",
-                ].map((x) => (
-                  <li key={x}>
-                    <span className="ck"><IconCheck width={12} height={12} /></span>
-                    {x}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="split-card dark" id="facilities">
-              <span className="sc-tag">For facilities</span>
-              <h3>Candidates that clear the bar</h3>
-              <p>Hospitals · clinics · surgical centers</p>
-              <ul className="check-list">
-                {[
-                  "Jobs carry hard requirements — states, certs, procedures",
-                  "Ranked, explainable match scores for every candidate",
-                  "Credentialing status visible before the interview",
-                  "Rate cards and schedule fit built into the match",
-                ].map((x) => (
-                  <li key={x}>
-                    <span className="ck"><IconCheck width={12} height={12} /></span>
-                    {x}
-                  </li>
-                ))}
-              </ul>
-            </div>
+          <div className="why-wrap">
+          <table className="why">
+            <caption>How AlignMD differs from a traditional staffing desk</caption>
+            <thead>
+              <tr>
+                <th scope="col">Question</th>
+                <th scope="col">Traditional staffing desk</th>
+                <th scope="col">AlignMD</th>
+              </tr>
+            </thead>
+            <tbody>
+              {WHY.map((row) => (
+                <tr key={row.label}>
+                  <th scope="row">{row.label}</th>
+                  <td data-label="Typical desk">{row.agency}</td>
+                  <td className="why-align" data-label="AlignMD">
+                    {row.align}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ── How it works ───────────────────────────────────────────────── */}
-      <section className="lp-section" id="how">
-        <div className="lp-section-head center">
-          <span className="eyebrow">How it works</span>
-          <h2>From profile to placement</h2>
-          <p className="lead">
-            Four steps, each backed by structured data the match engine can
-            actually reason about.
-          </p>
-        </div>
-        <div className="steps">
-          {STEPS.map((s) => (
-            <div className="step" key={s.n}>
-              <div className="step-n">{s.n}</div>
-              <h3>{s.t}</h3>
-              <p>{s.d}</p>
+        <section className="lp-section alt" id="how" aria-labelledby="how-title">
+          <div>
+            <div className="lp-section-head">
+              <p className="eyebrow">How it works</p>
+              <h2 id="how-title">Three steps. Then you can see the fit.</h2>
+              <p className="lead">
+                Signup is your name, email, and a password. These three steps
+                are what you do in the workspace.
+              </p>
             </div>
-          ))}
-        </div>
-      </section>
+            <ol className="steps">
+              {STEPS.map((step) => (
+                <li className="step" key={step.n}>
+                  <div className="step-n">{step.n}</div>
+                  <h3>{step.t}</h3>
+                  <p>{step.d}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
 
-      {/* ── Closing CTA ────────────────────────────────────────────────── */}
-      <section className="lp-section">
-        <div className="cta-band">
-          <h2>Ready to align your placements?</h2>
-          <p>
-            Spin up your workspace and start building credential-aware
-            clinician profiles in minutes.
-          </p>
-          <Link href={home} className="btn btn-primary btn-lg">
-            {user ? homeLabel : "Get started"}{" "}
-            <IconArrowRight width={16} height={16} />
-          </Link>
-        </div>
-      </section>
+        <section className="lp-section" aria-labelledby="start-title">
+          <div className="cta-band">
+            <h2 id="start-title">
+              {user ? "Your workspace is ready" : "Create your workspace"}
+            </h2>
+            <p>
+              {user
+                ? "Pick up where you left off. Clinician and facility tools open from your role."
+                : "One form: your name, email, and a password. Choose a side above, or start here and decide inside the workspace."}
+            </p>
+            <Link href={hrefFor()} className="btn btn-primary btn-lg">
+              {homeLabel} <Arrow />
+            </Link>
+            {!user && (
+              <p className="cta-side">
+                <Link href="/login">Already have an account? Sign in</Link>
+              </p>
+            )}
+          </div>
+        </section>
+      </main>
 
       <footer>
         <div className="lp-foot">

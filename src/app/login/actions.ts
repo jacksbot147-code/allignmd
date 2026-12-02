@@ -6,13 +6,25 @@ import { createClient } from "@/lib/supabase/server";
 import { homePathForRole } from "@/lib/constants";
 import type { UserRole } from "@/lib/types";
 
+function audienceQuery(formData: FormData): string {
+  const audience = String(formData.get("audience") || "");
+  if (audience === "clinician" || audience === "facility") {
+    return `&audience=${audience}`;
+  }
+  return "";
+}
+
 export async function signIn(formData: FormData) {
   const email = String(formData.get("email") || "").trim();
   const password = String(formData.get("password") || "");
   const next = String(formData.get("next") || "");
 
   if (!email || !password) {
-    redirect("/login?error=" + encodeURIComponent("Email and password are required."));
+    redirect(
+      "/login?error=" +
+        encodeURIComponent("Email and password are required.") +
+        audienceQuery(formData),
+    );
   }
 
   const supabase = createClient();
@@ -21,7 +33,11 @@ export async function signIn(formData: FormData) {
     password,
   });
   if (error) {
-    redirect("/login?error=" + encodeURIComponent(error.message));
+    redirect(
+      "/login?error=" +
+        encodeURIComponent(error.message) +
+        audienceQuery(formData),
+    );
   }
 
   // Honor an explicit deep link; otherwise route by role — staff to the CRM
@@ -55,16 +71,19 @@ export async function signUp(formData: FormData) {
   const password = String(formData.get("password") || "");
   const fullName = String(formData.get("full_name") || "").trim();
 
+  const audienceQ = audienceQuery(formData);
   if (!email || !password) {
     redirect(
       "/login?mode=signup&error=" +
-        encodeURIComponent("Email and password are required."),
+        encodeURIComponent("Email and password are required.") +
+        audienceQ,
     );
   }
   if (password.length < 8) {
     redirect(
       "/login?mode=signup&error=" +
-        encodeURIComponent("Password must be at least 8 characters."),
+        encodeURIComponent("Password must be at least 8 characters.") +
+        audienceQ,
     );
   }
 
@@ -85,7 +104,11 @@ export async function signUp(formData: FormData) {
     },
   });
   if (error) {
-    redirect("/login?mode=signup&error=" + encodeURIComponent(error.message));
+    redirect(
+      "/login?mode=signup&error=" +
+        encodeURIComponent(error.message) +
+        audienceQ,
+    );
   }
 
   if (data.session) {

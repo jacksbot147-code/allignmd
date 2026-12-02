@@ -9,14 +9,37 @@ export const dynamic = "force-dynamic";
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: { mode?: string; error?: string; notice?: string; next?: string };
+  searchParams: {
+    mode?: string;
+    error?: string;
+    notice?: string;
+    next?: string;
+    audience?: string;
+  };
 }) {
   const isSignup = searchParams.mode === "signup";
   const next = searchParams.next || "/dashboard";
+  const audience =
+    searchParams.audience === "clinician" || searchParams.audience === "facility"
+      ? searchParams.audience
+      : "";
   const notice =
     searchParams.notice === "confirm-email"
       ? "Account created. Check your email and click the confirmation link — it brings you straight into your workspace."
       : null;
+  const signupTitle =
+    audience === "clinician"
+      ? "Get started as a clinician"
+      : audience === "facility"
+        ? "Get started as a facility"
+        : "Create your workspace";
+  const signupSub =
+    audience === "clinician"
+      ? "Name, email, and a password. The first account on a workspace is the admin — clinician profiles are added from inside it."
+      : audience === "facility"
+        ? "Name, email, and a password. The first account on a workspace is the admin — facility jobs are added from inside it."
+        : "Name, email, and a password. Clinicians and facilities both start here. The first account is the admin.";
+  const audienceQuery = audience ? `&audience=${audience}` : "";
 
   return (
     <div className="auth-wrap">
@@ -25,11 +48,11 @@ export default function LoginPage({
           <Link href="/">
             <Wordmark size={30} />
           </Link>
-          <h1>{isSignup ? "Create your workspace" : "Sign in to AlignMD"}</h1>
+          <h1>{isSignup ? signupTitle : "Sign in to AlignMD"}</h1>
           <p>
             {isSignup
-              ? "Precision matching for modern healthcare staffing."
-              : "Welcome back — let's get to your pipeline."}
+              ? signupSub
+              : "Welcome back. You’ll go to the dashboard, the clinician portal, or the facility portal for your role."}
           </p>
         </div>
 
@@ -41,6 +64,9 @@ export default function LoginPage({
 
           <form action={isSignup ? signUp : signIn}>
             <input type="hidden" name="next" value={next} />
+            {audience ? (
+              <input type="hidden" name="audience" value={audience} />
+            ) : null}
 
             {isSignup && (
               <div className="field">
@@ -98,12 +124,16 @@ export default function LoginPage({
           {isSignup ? (
             <>
               Already have an account?{" "}
-              <Link href="/login">Sign in</Link>
+              <Link href={audience ? `/login?audience=${audience}` : "/login"}>
+                Sign in
+              </Link>
             </>
           ) : (
             <>
               New to AlignMD?{" "}
-              <Link href="/login?mode=signup">Create a workspace</Link>
+              <Link href={`/login?mode=signup${audienceQuery}`}>
+                Create a workspace
+              </Link>
             </>
           )}
         </div>

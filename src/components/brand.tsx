@@ -25,7 +25,8 @@ export function Wordmark({ size = 28 }: { size?: number }) {
     <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}>
       <LogoMark size={size} />
       <b style={{ fontSize: size * 0.62, letterSpacing: "-0.02em" }}>
-        Align<span style={{ color: "#0d9488" }}>MD</span>
+        {/* #0b6c63 clears 4.5:1 on white; the mark’s #0d9488 does not at this size. */}
+        Align<span style={{ color: "#0b6c63" }}>MD</span>
       </b>
     </span>
   );

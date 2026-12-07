@@ -22,12 +22,31 @@ const APP_PREFIXES = [
   "/facility",
 ];
 
+function signupRedirect(request: NextRequest) {
+  const url = request.nextUrl.clone();
+  url.pathname = "/login";
+  url.search = "";
+  url.searchParams.set("mode", "signup");
+  return NextResponse.redirect(url);
+}
+
 export async function middleware(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  // Public pages must still render when this environment has no Supabase
+  // config. /signup is only a guessed URL, so it can redirect without auth.
+  if (!supabaseUrl || !supabaseKey) {
+    if (path === "/signup") return signupRedirect(request);
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabaseUrl,
+    supabaseKey,
     {
       cookies: {
         getAll() {
@@ -46,12 +65,18 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user: { id: string } | null = null;
+  try {
+    const { data } = await supabase.auth.getUser();
+    user = data.user;
+  } catch {
+    user = null;
+  }
 
-  const path = request.nextUrl.pathname;
   const isAppRoute = APP_PREFIXES.some((p) => path === p || path.startsWith(p + "/"));
+
+  // /signup is a guessed URL, not a page. Send it to the real form.
+  if (!user && path === "/signup") return signupRedirect(request);
 
   if (!user && isAppRoute) {
     const url = request.nextUrl.clone();

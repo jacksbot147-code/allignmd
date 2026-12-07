@@ -77,7 +77,7 @@ const STEPS = [
   {
     n: "1",
     t: "Put credentials on the record",
-    d: "Licenses, certifications, specialty, and experience are entered as data — not a résumé left in a folder.",
+    d: "Licenses, certifications, specialty, and experience are saved as data the matcher can read.",
   },
   {
     n: "2",
@@ -177,8 +177,7 @@ export default async function LandingPage() {
               </h1>
               <p className="sub">
                 AlignMD scores every clinician–job pair from the license, the
-                specialty, and the certs. A traditional staffing desk does
-                that from a recruiter’s inbox.
+                specialty, and the certs — not from a recruiter’s inbox.
               </p>
               <div className="cta-row">
                 <Link href={hrefFor()} className="btn btn-primary btn-lg">
@@ -258,8 +257,7 @@ export default async function LandingPage() {
               <p className="eyebrow">Two sides, one score</p>
               <h2 id="paths-title">Pick the side you are on</h2>
               <p className="lead">
-                Same workspace either way. The first account is the admin.
-                Clinician and facility portals open from inside it.
+                One workspace either way. The first account is the admin.
               </p>
             </div>
             <div className="split">
@@ -336,8 +334,7 @@ export default async function LandingPage() {
               <p className="eyebrow">How it works</p>
               <h2 id="how-title">Three steps. Then you can see the fit.</h2>
               <p className="lead">
-                Signup is your name, email, and a password. These three steps
-                are what you do in the workspace.
+                Credentials in. Requirements in. Then the score.
               </p>
             </div>
             <ol className="steps">
@@ -359,8 +356,8 @@ export default async function LandingPage() {
             </h2>
             <p>
               {user
-                ? "Pick up where you left off. Clinician and facility tools open from your role."
-                : "One form: your name, email, and a password. Choose a side above, or start here and decide inside the workspace."}
+                ? "Continue in your workspace."
+                : "Name, email, and a password. That’s the whole form."}
             </p>
             <Link href={hrefFor()} className="btn btn-primary btn-lg">
               {homeLabel} <Arrow />
@@ -376,11 +373,23 @@ export default async function LandingPage() {
 
       <footer>
         <div className="lp-foot">
-          <Wordmark size={22} />
-          <span>
+          <div className="lp-foot-brand">
+            <Wordmark size={22} />
+          </div>
+          <nav className="lp-foot-links" aria-label="Footer">
+            <a href="#clinicians">Clinicians</a>
+            <a href="#facilities">Facilities</a>
+            <a href="#how">How it works</a>
+            {user ? (
+              <Link href={home}>{homeLabel}</Link>
+            ) : (
+              <Link href="/login">Sign in</Link>
+            )}
+          </nav>
+          <p className="lp-foot-legal">
             © {new Date().getFullYear()} AlignMD · Precision Matching for Modern
             Healthcare · A Day14 company
-          </span>
+          </p>
         </div>
       </footer>
     </div>

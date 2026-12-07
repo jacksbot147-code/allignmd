@@ -48,8 +48,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(
       `${origin}/login?error=` +
         encodeURIComponent(
-          "That link didn't work — it may have expired or already been used. " +
-            "Please sign in, or request a new link.",
+          "That link expired or was already used. Sign in, or create a workspace again.",
         ),
     );
   }
@@ -78,8 +77,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(
       `${origin}/login?error=` +
         encodeURIComponent(
-          "We couldn't confirm that link — it may have expired. " +
-            "Please sign in, or request a new link.",
+          "We couldn't confirm that link. Sign in, or create a workspace again.",
         ),
     );
   }

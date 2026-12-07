@@ -3,64 +3,112 @@ import type { Metadata } from "next";
 import { Wordmark } from "@/components/brand";
 import { signIn, signUp } from "./actions";
 
-export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
+
+type LoginSearch = {
+  mode?: string;
+  error?: string;
+  notice?: string;
+  next?: string;
+  audience?: string;
+};
+
+function audienceOf(value?: string): "" | "clinician" | "facility" {
+  return value === "clinician" || value === "facility" ? value : "";
+}
+
+/** A real in-app return path. The bare dashboard default is not one. */
+function isDeepLink(next: string): boolean {
+  return (
+    next.startsWith("/") &&
+    !next.startsWith("//") &&
+    !next.startsWith("/\\") &&
+    next !== "/dashboard"
+  );
+}
+
+export function generateMetadata({
+  searchParams,
+}: {
+  searchParams: LoginSearch;
+}): Metadata {
+  if (searchParams.notice === "confirm-email") {
+    return { title: "Check your email" };
+  }
+  if (searchParams.mode === "signup") {
+    const audience = audienceOf(searchParams.audience);
+    if (audience === "clinician") return { title: "Get started as a clinician" };
+    if (audience === "facility") return { title: "Get started as a facility" };
+    return { title: "Create your workspace" };
+  }
+  return { title: "Sign in" };
+}
 
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: {
-    mode?: string;
-    error?: string;
-    notice?: string;
-    next?: string;
-    audience?: string;
-  };
+  searchParams: LoginSearch;
 }) {
   const isSignup = searchParams.mode === "signup";
   const next = searchParams.next || "/dashboard";
-  const audience =
-    searchParams.audience === "clinician" || searchParams.audience === "facility"
-      ? searchParams.audience
-      : "";
-  const notice =
-    searchParams.notice === "confirm-email"
-      ? "Account created. Check your email and click the confirmation link — it brings you straight into your workspace."
-      : null;
+  const audience = audienceOf(searchParams.audience);
+  const continuing = !isSignup && isDeepLink(next);
+
+  if (searchParams.notice === "confirm-email") {
+    return (
+      <div className="auth-wrap">
+        <div className="auth-card">
+          <div className="auth-head">
+            <Link href="/" aria-label="AlignMD home">
+              <Wordmark size={30} />
+            </Link>
+            <h1>Check your email</h1>
+            <p>
+              We sent a confirmation link. Open it and you land in your
+              workspace.
+            </p>
+          </div>
+          <Link href="/login" className="btn btn-primary btn-block">
+            Back to sign in
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const signupTitle =
     audience === "clinician"
       ? "Get started as a clinician"
       : audience === "facility"
         ? "Get started as a facility"
         : "Create your workspace";
-  const signupSub =
-    audience === "clinician"
-      ? "Name, email, and a password. The first account on a workspace is the admin — clinician profiles are added from inside it."
-      : audience === "facility"
-        ? "Name, email, and a password. The first account on a workspace is the admin — facility jobs are added from inside it."
-        : "Name, email, and a password. Clinicians and facilities both start here. The first account is the admin.";
   const audienceQuery = audience ? `&audience=${audience}` : "";
 
   return (
     <div className="auth-wrap">
       <div className="auth-card">
         <div className="auth-head">
-          <Link href="/">
+          <Link href="/" aria-label="AlignMD home">
             <Wordmark size={30} />
           </Link>
-          <h1>{isSignup ? signupTitle : "Sign in to AlignMD"}</h1>
-          <p>
-            {isSignup
-              ? signupSub
-              : "Welcome back. You’ll go to the dashboard, the clinician portal, or the facility portal for your role."}
-          </p>
+          <h1>{isSignup ? signupTitle : "Sign in"}</h1>
+          {!searchParams.error && (
+            <p>
+              {isSignup
+                ? "Name, email, and a password. The first account is the admin."
+                : continuing
+                  ? "Sign in to continue."
+                  : "You’ll open the workspace for your role."}
+            </p>
+          )}
         </div>
 
         <div className="card">
           {searchParams.error && (
-            <div className="alert alert-danger">{searchParams.error}</div>
+            <div className="alert alert-danger" role="alert">
+              {searchParams.error}
+            </div>
           )}
-          {notice && <div className="alert alert-ok">{notice}</div>}
 
           <form action={isSignup ? signUp : signIn}>
             <input type="hidden" name="next" value={next} />
@@ -71,13 +119,15 @@ export default function LoginPage({
             {isSignup && (
               <div className="field">
                 <label htmlFor="full_name">Full name</label>
+                <span className="hint">Optional</span>
                 <input
                   className="input"
                   id="full_name"
                   name="full_name"
                   type="text"
-                  placeholder="Jordan Rivera"
+                  placeholder="Your name"
                   autoComplete="name"
+                  autoFocus
                 />
               </div>
             )}
@@ -92,6 +142,7 @@ export default function LoginPage({
                 required
                 placeholder="you@clinic.com"
                 autoComplete="email"
+                autoFocus={!isSignup}
               />
             </div>
 
@@ -103,7 +154,8 @@ export default function LoginPage({
                 name="password"
                 type="password"
                 required
-                placeholder={isSignup ? "At least 8 characters" : "••••••••"}
+                minLength={isSignup ? 8 : undefined}
+                placeholder={isSignup ? "At least 8 characters" : "Your password"}
                 autoComplete={isSignup ? "new-password" : "current-password"}
               />
             </div>
@@ -112,12 +164,6 @@ export default function LoginPage({
               {isSignup ? "Create workspace" : "Sign in"}
             </button>
           </form>
-
-          {!isSignup && (
-            <p className="hint" style={{ marginTop: 12, textAlign: "center" }}>
-              The first account created becomes the workspace admin.
-            </p>
-          )}
         </div>
 
         <div className="auth-foot">

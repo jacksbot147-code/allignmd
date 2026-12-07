@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProvider, getMyProvider } from "@/lib/auth";
+import { licenseStateFor, runRegistryChecks } from "@/lib/run-registry-checks";
 import { validateProvider, errorSummary } from "@/lib/validation";
 
 // ── FormData parse helpers (mirror providers/actions.ts) ──────────────────
@@ -49,7 +50,10 @@ async function myProviderId(): Promise<string> {
 // archive state stay staff-controlled. RLS (provider_self_update) is the
 // database backstop that confines the write to this clinician's own row.
 export async function updateMyProfile(fd: FormData) {
-  const providerId = await myProviderId();
+  const me = await requireProvider();
+  const provider = await getMyProvider();
+  if (!provider) redirect("/clinician");
+  const providerId = provider.id;
 
   const fields = {
     full_name: str(fd, "full_name") ?? "Unnamed provider",
@@ -86,6 +90,13 @@ export async function updateMyProfile(fd: FormData) {
   if (error) {
     redirect("/clinician/profile?error=" + encodeURIComponent(error.message));
   }
+  await runRegistryChecks({
+    providerId,
+    fullName: fields.full_name,
+    npi: fields.npi,
+    state: await licenseStateFor(providerId),
+    checkedBy: me.id,
+  });
   revalidatePath("/clinician");
   revalidatePath("/clinician/profile");
   redirect("/clinician/profile?saved=1");

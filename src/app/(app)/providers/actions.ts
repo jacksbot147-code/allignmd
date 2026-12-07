@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaff, isPrivileged } from "@/lib/auth";
+import { licenseStateFor, runRegistryChecks } from "@/lib/run-registry-checks";
 import {
   validateProvider,
   validateCredential,
@@ -109,6 +110,14 @@ export async function createProvider(fd: FormData) {
     });
   }
 
+  await runRegistryChecks({
+    providerId: data.id,
+    fullName: fields.full_name,
+    npi: fields.npi,
+    state: await licenseStateFor(data.id),
+    checkedBy: me.id,
+  });
+
   revalidatePath("/providers");
   revalidatePath("/pipeline");
   redirect(`/providers/${data.id}`);
@@ -160,9 +169,41 @@ export async function updateProvider(fd: FormData) {
     }
   }
 
+  await runRegistryChecks({
+    providerId: id,
+    fullName: fields.full_name,
+    npi: fields.npi,
+    state: await licenseStateFor(id),
+    checkedBy: me.id,
+  });
+
   revalidatePath(`/providers/${id}`);
   revalidatePath("/providers");
   redirect(`/providers/${id}`);
+}
+
+/** Staff can re-run the free NPPES and OIG checks without editing the profile. */
+export async function rerunRegistryChecks(fd: FormData) {
+  const me = await requireStaff();
+  const id = str(fd, "id");
+  if (!id) redirect("/providers");
+  const supabase = createClient();
+  const { data } = await supabase
+    .from("providers")
+    .select("full_name, npi")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) redirect("/providers");
+  await runRegistryChecks({
+    providerId: id,
+    fullName: data.full_name,
+    npi: data.npi,
+    state: await licenseStateFor(id),
+    checkedBy: me.id,
+  });
+  revalidatePath(`/providers/${id}`);
+  revalidatePath("/providers");
+  redirect(`/providers/${id}?tab=verification`);
 }
 
 // ── Archive / restore ─────────────────────────────────────────────────────

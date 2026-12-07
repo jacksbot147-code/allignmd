@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { homePathForRole } from "@/lib/constants";
+import type { UserRole } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +84,26 @@ export async function GET(request: Request) {
     );
   }
 
-  // Session established — send them into the workspace.
-  return NextResponse.redirect(`${origin}${next}`);
+  // No explicit return path (or the old dashboard default): open the portal
+  // for the role the signup trigger assigned. A clinician must not land on
+  // the staff dashboard.
+  let dest = next;
+  const explicit = params.get("next");
+  if (!explicit || explicit === "/dashboard") {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    let role: UserRole | null = null;
+    if (user) {
+      const { data: row } = await supabase
+        .from("app_users")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+      role = (row?.role as UserRole | undefined) ?? null;
+    }
+    dest = homePathForRole(role);
+  }
+
+  return NextResponse.redirect(`${origin}${dest}`);
 }

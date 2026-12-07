@@ -257,7 +257,7 @@ export default async function LandingPage() {
               <p className="eyebrow">Two sides, one score</p>
               <h2 id="paths-title">Pick the side you are on</h2>
               <p className="lead">
-                One workspace either way. The first account is the admin.
+                One portal either way. A public signup is never a staff account.
               </p>
             </div>
             <div className="split">

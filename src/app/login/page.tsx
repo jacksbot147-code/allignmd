@@ -95,7 +95,9 @@ export default function LoginPage({
           {!searchParams.error && (
             <p>
               {isSignup
-                ? "Name, email, and a password. The first account is the admin."
+                ? audience === "facility"
+                  ? "Name your facility. You’ll open the facility portal — not the staff desk."
+                  : "You’ll open the clinician portal — not the staff desk."
                 : continuing
                   ? "Sign in to continue."
                   : "You’ll open the workspace for your role."}
@@ -116,6 +118,23 @@ export default function LoginPage({
               <input type="hidden" name="audience" value={audience} />
             ) : null}
 
+            {isSignup && audience === "facility" && (
+              <div className="field">
+                <label htmlFor="facility_name">Facility name</label>
+                <input
+                  className="input"
+                  id="facility_name"
+                  name="facility_name"
+                  type="text"
+                  required
+                  maxLength={200}
+                  placeholder="Northside Clinic"
+                  autoComplete="organization"
+                  autoFocus
+                />
+              </div>
+            )}
+
             {isSignup && (
               <div className="field">
                 <label htmlFor="full_name">Full name</label>
@@ -127,7 +146,7 @@ export default function LoginPage({
                   type="text"
                   placeholder="Your name"
                   autoComplete="name"
-                  autoFocus
+                  autoFocus={audience !== "facility"}
                 />
               </div>
             )}
@@ -161,7 +180,11 @@ export default function LoginPage({
             </div>
 
             <button type="submit" className="btn btn-primary btn-block">
-              {isSignup ? "Create workspace" : "Sign in"}
+              {isSignup
+                ? audience === "facility"
+                  ? "Create facility account"
+                  : "Create clinician account"
+                : "Sign in"}
             </button>
           </form>
         </div>

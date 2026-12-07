@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { homePathForRole } from "@/lib/constants";
+import { parseSignupAudience, roleForSignup } from "@/lib/signup";
 import type { UserRole } from "@/lib/types";
 
 function audienceQuery(formData: FormData): string {
@@ -70,6 +71,8 @@ export async function signUp(formData: FormData) {
   const email = String(formData.get("email") || "").trim();
   const password = String(formData.get("password") || "");
   const fullName = String(formData.get("full_name") || "").trim();
+  const audience = parseSignupAudience(formData.get("audience"));
+  const facilityName = String(formData.get("facility_name") || "").trim();
 
   const audienceQ = audienceQuery(formData);
   if (!email || !password) {
@@ -86,6 +89,13 @@ export async function signUp(formData: FormData) {
         audienceQ,
     );
   }
+  if (audience === "facility" && !facilityName) {
+    redirect(
+      "/login?mode=signup&error=" +
+        encodeURIComponent("Facility name is required.") +
+        audienceQ,
+    );
+  }
 
   // Build the absolute origin so the confirmation email links back to THIS
   // deployment's /auth/callback route (where the session gets established).
@@ -95,11 +105,17 @@ export async function signUp(formData: FormData) {
   const origin = host ? `${proto}://${host}` : "";
 
   const supabase = createClient();
+  // audience and facility_name are user metadata. They can choose a portal.
+  // They cannot choose a staff role — that is read only from app_metadata.
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      data: { full_name: fullName },
+      data: {
+        full_name: fullName,
+        ...(audience ? { audience } : {}),
+        ...(audience === "facility" ? { facility_name: facilityName } : {}),
+      },
       emailRedirectTo: origin ? `${origin}/auth/callback` : undefined,
     },
   });
@@ -112,7 +128,12 @@ export async function signUp(formData: FormData) {
   }
 
   if (data.session) {
-    redirect("/dashboard");
+    const role = roleForSignup({
+      isFirstUser: false,
+      audience,
+      invitedRole: null,
+    });
+    redirect(homePathForRole(role));
   }
   // Email confirmation is enabled on the project.
   redirect("/login?notice=" + encodeURIComponent("confirm-email"));

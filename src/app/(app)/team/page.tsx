@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import { EmptyState } from "@/components/ui";
-import { ROLE_LABELS } from "@/lib/constants";
+import { ROLE_LABELS, STAFF_ROLES } from "@/lib/constants";
 import { initials } from "@/lib/format";
 import type { AppUser, UserRole } from "@/lib/types";
-import { updateTeamMember } from "./actions";
+import { inviteTeammate, updateTeamMember } from "./actions";
 
 export const metadata: Metadata = { title: "Team & access" };
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ const ROLE_ENTRIES = Object.entries(ROLE_LABELS) as [UserRole, string][];
 export default async function TeamPage({
   searchParams,
 }: {
-  searchParams: { error?: string; saved?: string };
+  searchParams: { error?: string; saved?: string; invited?: string };
 }) {
   const me = await requireAdmin();
   const supabase = createClient();
@@ -64,10 +64,65 @@ export default async function TeamPage({
       {searchParams.saved && (
         <div className="alert alert-ok">Team member updated.</div>
       )}
+      {searchParams.invited && (
+        <div className="alert alert-ok">
+          Invite sent. Their account is already a staff role.
+        </div>
+      )}
 
-      <div className="alert alert-info">
-        Accounts are created when a person signs up — this page never creates
-        accounts or sets passwords. It only assigns roles and portal links.
+      <div className="card card-pad" style={{ marginBottom: 20 }}>
+        <h3 style={{ fontSize: 16, marginBottom: 6 }}>Invite teammate</h3>
+        <p className="muted" style={{ fontSize: 13, marginBottom: 16 }}>
+          Staff only. Clinicians and facilities create their own accounts from
+          the homepage. This sends a Supabase invite and does not set a password.
+        </p>
+        <form
+          action={inviteTeammate}
+          className="row"
+          style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}
+        >
+          <div className="field" style={{ minWidth: 220, flex: 1 }}>
+            <label htmlFor="invite_email">Work email</label>
+            <input
+              className="input"
+              id="invite_email"
+              name="email"
+              type="email"
+              required
+              placeholder="recruiter@clinic.com"
+              autoComplete="off"
+            />
+          </div>
+          <div className="field" style={{ minWidth: 180 }}>
+            <label htmlFor="invite_name">Full name</label>
+            <input
+              className="input"
+              id="invite_name"
+              name="full_name"
+              type="text"
+              placeholder="Optional"
+              autoComplete="off"
+            />
+          </div>
+          <div className="field" style={{ minWidth: 200 }}>
+            <label htmlFor="invite_role">Role</label>
+            <select
+              className="select"
+              id="invite_role"
+              name="role"
+              defaultValue="recruiter"
+            >
+              {STAFF_ROLES.map((value) => (
+                <option key={value} value={value}>
+                  {ROLE_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className="btn btn-primary">
+            Send invite
+          </button>
+        </form>
       </div>
 
       {users.length === 0 ? (

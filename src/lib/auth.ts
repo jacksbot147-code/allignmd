@@ -7,10 +7,12 @@ import {
   isPrivileged as roleIsPrivileged,
   homePathForRole,
 } from "./constants";
+import { roleForSignup } from "./signup";
 
 /**
  * Resolve the current app_users row for the signed-in user.
- * Bootstraps the row on first sign-in (first-ever user becomes admin).
+ * If the signup trigger didn't write one, provision it with the same role
+ * rules as handle_new_user() — a missing row never becomes staff.
  * Returns null when nobody is signed in.
  */
 export async function getAppUser(): Promise<AppUser | null> {
@@ -27,25 +29,61 @@ export async function getAppUser(): Promise<AppUser | null> {
     .maybeSingle();
   if (existing) return existing as AppUser;
 
-  // First sign-in — provision the app_users row via service role.
   const admin = createAdminClient();
   const { count } = await admin
     .from("app_users")
     .select("id", { count: "exact", head: true });
-  const role = (count ?? 0) === 0 ? "admin" : "recruiter";
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  const appMeta = (user.app_metadata ?? {}) as Record<string, unknown>;
+  const audience = typeof meta.audience === "string" ? meta.audience : null;
+  // app_metadata only. user_metadata.invited_role is ignored on purpose.
+  const invitedRole =
+    typeof appMeta.invited_role === "string" ? appMeta.invited_role : null;
+  const role = roleForSignup({
+    isFirstUser: (count ?? 0) === 0,
+    audience,
+    invitedRole,
+  });
+  const fullName =
+    (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+    (typeof meta.name === "string" && meta.name.trim()) ||
+    null;
+  const email = user.email ?? "";
+  const displayName = fullName || email.split("@")[0] || "New user";
+
+  let facilityId: string | null = null;
+  if (role === "facility_contact") {
+    const facilityName =
+      (typeof meta.facility_name === "string" && meta.facility_name.trim()) ||
+      displayName;
+    const { data: facility } = await admin
+      .from("facilities")
+      .insert({ name: facilityName })
+      .select("id")
+      .single();
+    facilityId = (facility?.id as string | undefined) ?? null;
+  }
+
   const { data: created } = await admin
     .from("app_users")
     .insert({
       id: user.id,
-      email: user.email ?? "",
-      full_name:
-        (user.user_metadata?.full_name as string | undefined) ??
-        (user.user_metadata?.name as string | undefined) ??
-        null,
+      email,
+      full_name: fullName,
       role,
+      facility_id: facilityId,
     })
     .select("*")
     .single();
+
+  if (created && role === "provider") {
+    await admin.from("providers").insert({
+      user_id: user.id,
+      full_name: displayName,
+      created_by: user.id,
+    });
+  }
+
   return (created as AppUser) ?? null;
 }
 

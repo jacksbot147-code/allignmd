@@ -26,6 +26,8 @@ import { fmtDate, fmtDateTime, initials, titleCase } from "@/lib/format";
 import { scoreMatch, TIER_META } from "@/lib/match";
 import { MatchBreakdown } from "@/components/match-breakdown";
 import { EngagementBadge } from "@/components/engagement-badge";
+import { RegistryBadges } from "@/components/registry-badges";
+import { loadRegistryChecks } from "@/lib/run-registry-checks";
 import {
   addCredential,
   verifyCredential,
@@ -37,6 +39,7 @@ import {
   deleteDocument,
   archiveProvider,
   restoreProvider,
+  rerunRegistryChecks,
 } from "../actions";
 import type {
   Provider,
@@ -104,6 +107,12 @@ export default async function ProviderDetailPage({
     .maybeSingle();
   if (!providerRow) notFound();
   const provider = providerRow as Provider;
+  const registryChecks = (await loadRegistryChecks([id])) as Array<{
+    kind: string;
+    status: string;
+    summary: string | null;
+    checked_at: string | null;
+  }>;
 
   const [
     credsRes,
@@ -248,31 +257,37 @@ export default async function ProviderDetailPage({
       )}
 
       {/* ── Header ─────────────────────────────────────────────── */}
-      <div className="card card-pad" style={{ marginBottom: 18 }}>
-        <div className="row-between" style={{ alignItems: "flex-start" }}>
-          <div className="row" style={{ gap: 14, alignItems: "flex-start" }}>
-            <span className="avatar avatar-lg">{initials(provider.full_name)}</span>
-            <div>
-              <h2 style={{ fontSize: 21 }}>{provider.full_name}</h2>
-              <div className="row" style={{ gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-                {provider.clinician_role && (
-                  <span className="badge badge-teal">{provider.clinician_role}</span>
-                )}
-                <span className="muted" style={{ fontSize: 13 }}>
-                  {provider.specialty || "Specialty not set"}
-                  {provider.subspecialty ? ` · ${provider.subspecialty}` : ""}
-                </span>
-              </div>
+      <div className="card card-pad provider-head">
+        <div className="provider-ident">
+          <span className="avatar avatar-lg">{initials(provider.full_name)}</span>
+          <div className="provider-ident-copy">
+            <h2>{provider.full_name}</h2>
+            <div className="provider-meta">
+              {provider.clinician_role && (
+                <span className="badge badge-teal">{provider.clinician_role}</span>
+              )}
+              <span className="muted">
+                {provider.specialty || "Specialty not set"}
+                {provider.subspecialty ? ` · ${provider.subspecialty}` : ""}
+              </span>
             </div>
+            <RegistryBadges checks={registryChecks} showSummary />
           </div>
-          <div className="row" style={{ gap: 10 }}>
-            <StageSelect providerId={provider.id} stage={provider.pipeline_stage} />
-            <Link href={`/providers/${id}/cv`} className="btn">
-              <IconDoc width={14} height={14} /> CV
-            </Link>
-            <Link href={`/providers/${id}/edit`} className="btn">
-              Edit
-            </Link>
+        </div>
+        <div className="provider-actions">
+          <StageSelect providerId={provider.id} stage={provider.pipeline_stage} />
+          <form action={rerunRegistryChecks}>
+            <input type="hidden" name="id" value={provider.id} />
+            <button type="submit" className="btn">
+              Check NPI &amp; OIG
+            </button>
+          </form>
+          <Link href={`/providers/${id}/cv`} className="btn">
+            <IconDoc width={14} height={14} /> CV
+          </Link>
+          <Link href={`/providers/${id}/edit`} className="btn">
+            Edit
+          </Link>
             {provider.archived_at ? (
               <form action={restoreProvider}>
                 <input type="hidden" name="id" value={provider.id} />
@@ -288,7 +303,6 @@ export default async function ProviderDetailPage({
                 </button>
               </form>
             )}
-          </div>
         </div>
       </div>
 
@@ -330,7 +344,9 @@ export default async function ProviderDetailPage({
                     : "—"}
                 </dd>
                 <dt>NPI</dt>
-                <dd className="mono">{provider.npi || "—"}</dd>
+                <dd className="mono npi-line">
+                  {provider.npi || "—"}
+                </dd>
                 <dt>Languages</dt>
                 <dd>{provider.languages?.join(", ") || "—"}</dd>
                 <dt>Travel radius</dt>

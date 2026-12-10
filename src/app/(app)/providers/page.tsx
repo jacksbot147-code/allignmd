@@ -8,6 +8,8 @@ import {
   STAGE_LABELS,
   PROVIDER_ROLES,
 } from "@/lib/constants";
+import { RegistryBadges } from "@/components/registry-badges";
+import { loadRegistryChecks } from "@/lib/run-registry-checks";
 import { fmtDate, initials } from "@/lib/format";
 import { parsePageParam, pageInfo } from "@/lib/pagination";
 
@@ -58,6 +60,18 @@ export default async function ProvidersPage({
     .range(info.from, info.to);
 
   const providers = data ?? [];
+  const checkRows = await loadRegistryChecks(
+    (providers as any[]).map((p) => p.id as string),
+  );
+  const checksFor = new Map<
+    string,
+    Array<{ kind: string; status: string; checked_at: string | null }>
+  >();
+  for (const row of checkRows as any[]) {
+    const list = checksFor.get(row.provider_id) ?? [];
+    list.push(row);
+    checksFor.set(row.provider_id, list);
+  }
   const filtered = Boolean(q || stage || role);
 
   return (
@@ -150,6 +164,7 @@ export default async function ProvidersPage({
             }
           />
         ) : (
+          <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
@@ -167,15 +182,13 @@ export default async function ProvidersPage({
                   <td>
                     <Link
                       href={`/providers/${p.id}`}
-                      className="row"
-                      style={{ gap: 10 }}
+                      className="row provider-row"
                     >
                       <span className="avatar">{initials(p.full_name)}</span>
-                      <span>
-                        <b style={{ display: "block" }}>{p.full_name}</b>
-                        <span className="muted mono" style={{ fontSize: 11 }}>
-                          NPI {p.npi || "—"}
-                        </span>
+                      <span className="provider-id">
+                        <b>{p.full_name}</b>
+                        <span className="muted mono">NPI {p.npi || "—"}</span>
+                        <RegistryBadges checks={checksFor.get(p.id) ?? []} />
                       </span>
                     </Link>
                   </td>
@@ -205,6 +218,7 @@ export default async function ProvidersPage({
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

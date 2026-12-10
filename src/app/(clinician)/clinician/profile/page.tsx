@@ -8,6 +8,8 @@ import {
   SPECIALTIES,
 } from "@/lib/constants";
 import type { Provider } from "@/lib/types";
+import { RegistryBadges } from "@/components/registry-badges";
+import { loadRegistryChecks } from "@/lib/run-registry-checks";
 import { updateMyProfile } from "../../actions";
 
 export const metadata: Metadata = { title: "My profile" };
@@ -20,6 +22,14 @@ export default async function ClinicianProfilePage({
 }) {
   await requireProvider();
   const provider = await getMyProvider();
+  const registryChecks = provider
+    ? ((await loadRegistryChecks([provider.id])) as Array<{
+        kind: string;
+        status: string;
+        summary: string | null;
+        checked_at: string | null;
+      }>)
+    : [];
 
   if (!provider) {
     return (
@@ -144,7 +154,11 @@ export default async function ClinicianProfilePage({
                 pattern="\d{10}"
                 title="NPI must be 10 digits."
               />
-              <span className="hint">10 digits — checked against the NPI standard.</span>
+              <span className="hint">
+                10 digits. Saving checks this NPI against the free NPPES registry
+                and the OIG exclusion list.
+              </span>
+              <RegistryBadges checks={registryChecks} showSummary />
             </div>
 
             <div className="field">

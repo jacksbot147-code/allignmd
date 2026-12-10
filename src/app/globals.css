@@ -454,6 +454,7 @@ p { line-height: 1.62; }
   margin-bottom: var(--sp-6);
   padding-bottom: var(--sp-5);
   border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
 }
 .page-head h2 { font-size: var(--t-2xl); font-weight: 760; letter-spacing: -0.035em; }
 .page-head p { color: var(--muted); margin-top: 8px; font-size: var(--t-base); max-width: 60ch; }
@@ -572,7 +573,7 @@ p { line-height: 1.62; }
 .kard-move button:disabled { opacity: 0.3; cursor: default; }
 
 /* ── Tabs ─────────────────────────────────────────────────────────────── */
-.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); margin-bottom: var(--sp-5); }
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); margin-bottom: var(--sp-5); max-width: 100%; overflow-x: auto; }
 .tab {
   padding: 11px 16px;
   font-weight: 600;
@@ -580,6 +581,7 @@ p { line-height: 1.62; }
   color: var(--muted);
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
+  white-space: nowrap;
   transition: color 0.14s var(--ease), border-color 0.14s var(--ease);
 }
 .tab:hover { color: var(--ink); }
@@ -591,7 +593,7 @@ p { line-height: 1.62; }
 
 /* ── Misc layout ──────────────────────────────────────────────────────── */
 .row { display: flex; align-items: center; gap: var(--sp-3); }
-.row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 
 /* Clickable list row — used for dashboard nudges and matched-job previews */
 .nudge-row { color: inherit; transition: background 0.14s var(--ease); position: relative; }
@@ -1281,6 +1283,93 @@ p { line-height: 1.62; }
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.provider-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.provider-ident {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.provider-ident-copy { min-width: 0; flex: 1; }
+.provider-ident-copy h2 { font-size: 21px; overflow-wrap: anywhere; }
+.provider-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  align-items: center;
+}
+.provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.provider-row { min-width: 0; align-items: flex-start; }
+.provider-id {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.provider-id b,
+.npi-line { overflow-wrap: anywhere; }
+.registry-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+.registry-badges .badge {
+  white-space: normal;
+  max-width: 100%;
+  height: auto;
+}
+.registry-checked,
+.registry-summary {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.registry-summary p { margin: 0 0 4px; }
+
+@media (max-width: 820px) {
+  .shell { flex-direction: column; }
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .sidebar .nav {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    padding: 8px 10px 12px;
+  }
+  .nav-section { display: none; }
+  .nav-link { white-space: nowrap; flex: 0 0 auto; }
+  .sidebar-foot { padding: 10px 12px; }
+  .content { padding: 20px 16px 48px; }
+  .topbar { padding: 0 16px; gap: 8px; }
+  .def-list { grid-template-columns: 1fr; }
 }
 
 /* ── Print — the printable provider CV view ───────────────────────────── */

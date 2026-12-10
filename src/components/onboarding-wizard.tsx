@@ -222,6 +222,9 @@ export function OnboardingWizard({
                 {npiValid ? "Valid NPI checksum" : "Invalid NPI — check the digits"}
               </span>
             )}
+            <span className="hint">
+              Saving checks the NPI against the public NPPES registry and the OIG exclusion list.
+            </span>
           </div>
         </div>
       )}
